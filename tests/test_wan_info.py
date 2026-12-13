@@ -91,7 +91,7 @@ def _wan_fmt():
 
 
 def test_wan_ip_row_renders_label_and_value():
-    rows = render_item(_wan_fmt(), "wan_ip", Readings(wan_ip="203.0.113.7"), tooltip=True)
+    rows = render_item(_wan_fmt(), "wan_ip", Readings(wan_ip="203.0.113.7"))
     text = " ".join(cell.text for row in rows for cell in row)
 
     assert "WAN IP" in text
@@ -99,7 +99,7 @@ def test_wan_ip_row_renders_label_and_value():
 
 
 def test_wan_geo_row_renders_label_and_value():
-    rows = render_item(_wan_fmt(), "wan_geo", Readings(wan_geo="Moscow, Russia"), tooltip=True)
+    rows = render_item(_wan_fmt(), "wan_geo", Readings(wan_geo="Moscow, Russia"))
     text = " ".join(cell.text for row in rows for cell in row)
 
     assert "Geo" in text
@@ -109,7 +109,7 @@ def test_wan_geo_row_renders_label_and_value():
 def test_wan_rows_render_placeholder_without_data():
     fmt = _wan_fmt()
     for metric in ("wan_ip", "wan_geo"):
-        rows = render_item(fmt, metric, Readings(), tooltip=True)
+        rows = render_item(fmt, metric, Readings())
         text = " ".join(cell.text for row in rows for cell in row)
 
         assert rows, f"{metric} renders no row despite a configured file"

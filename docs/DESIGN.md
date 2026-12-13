@@ -2,7 +2,7 @@
 
 ## Problem and goal
 
-Rendering panel stats by re-spawning a script every 1.5 s is expensive on a
+Rendering stats by re-spawning a script every 1.5 s is expensive on a
 laptop: process startup, config sourcing, hardware autodetection, and a fork per
 sensor (awk, upower, stat, df) add up to ~2 W of extra draw. PiroStats is built
 the other way around — a Python daemon always in memory that renders in-process,
@@ -17,11 +17,11 @@ point.
 pirostats/ (src/)      ← Python package
   config.py              ← loads config.toml (+ style/icons.toml, lang/*.toml) → Config dataclass
   sensors.py              ← reads the required sensors → Readings dataclass
-  forms.py               ← closed vocabulary of FORMS (how it renders) + surfaces
+  forms.py               ← closed vocabulary of FORMS (how it renders)
   metrics.py             ← the METRICS (what: data, hw gate, needs, admitted forms)
   registry.py            ← dispatch (metric × form) → rows; "metric[:form]" token layer
   items.py               ← cell-factories: the row building blocks (row/per/label/value/…)
-  traces.py              ← bar/column/spark/braille forms: % encodings → HTML + standalone/combo rows
+  traces.py              ← bar/spark/braille forms: % encodings → HTML + standalone/combo rows
   render_model.py        ← Cell/Row/Block model + Ident (item-<metric> form-<form>) + threshold→CSS class
   mono_render.py         ← serializes blocks into table-free monospace HTML
   formatter.py           ← orchestrates: token → rows (via registry.render) → string;
@@ -29,7 +29,7 @@ pirostats/ (src/)      ← Python package
   chart.py               ← pure-stdlib PNG area charts (zlib) for the graphs page
   pages.py               ← tooltip deep-dive pages: registry, command runners, colorizers, pager
   notifier.py            ← sends D-Bus notifications when thresholds are exceeded
-  daemon.py              ← main loop, writes <runtime>/{panel,tooltip}.html
+  daemon.py              ← main loop, writes <runtime>/tooltip.html
   runtime.py             ← where those files live: the per-user runtime tree ($XDG_RUNTIME_DIR/pirostats)
 
 pirostats              ← entry point: starts daemon.main() (subcommands)
@@ -38,17 +38,13 @@ pirostats              ← entry point: starts daemon.main() (subcommands)
 The plasmoid (`<runtime>` = `$XDG_RUNTIME_DIR/pirostats`, resolved on both sides
 independently — the daemon via `runtime.py`, the applet via QStandardPaths — so the
 path is written down in no config file; see runtime.py for the directory layout):
-- **Panel**: `cat <runtime>/panel.html`
-- **Tooltip**: `cat <runtime>/tooltip.html`
-- **Mouse wheel**: `pirostats page prev|next` — steps the tooltip page counter
-- **Click**: `pirostats click` — the page's click action (uniform today)
-- **Geometry**: writes `<runtime>/state/geom` (`<usable-width-px> <glyph-advance-px>
-  <vertical 0|1>`, via `output.width` + `TextMetrics`) — the only plasmoid→daemon
-  flow, feeding the panel's auto-fit (see §1 and config._auto_fit_panel). The
-  runtime tree is tmpfs, cleared at logout, so the daemon mirrors the last valid geometry to
-  `~/.cache/pirostats/geom` and seeds the boot paint from it — the first frame
-  is already width-fitted instead of rendering the unfitted defaults and
-  reflowing once the plasmoid republishes.
+- **The view**: `cat <runtime>/tooltip.html`
+- **Mouse wheel**: `pirostats page prev|next` — steps the page counter
+- **Geometry**: writes `<runtime>/state/geom-desktop` (`<usable-width-px>
+  <glyph-advance-px> <fit 0|1>`, via `output.width` + `TextMetrics`) — the only
+  plasmoid→daemon flow, feeding the fit-mode width and the graphs page's size
+  (see §1 and config._apply_desktop_width). Removed when the widget goes away;
+  never cached, so a stale file can't outlive the widget.
 
 No Python invocation in the hot path. The applet has no clock of its own: it watches
 the runtime directory (inotify, via a FolderListModel) and `cat`s only when the daemon
@@ -97,55 +93,35 @@ dependency (stdlib `tomllib` from Python 3.11, Arch ships 3.11+).
 
 ```toml
 # [display] holds only what is global: the two cadences and the inspection
-# overlay. Anything scoped to a surface, a page or a form lives in its own
-# section, so the file descends by scope: display → panel → tooltip → pages →
-# forms → thresholds and the rest.
+# overlay. Anything scoped to the view, a page or a form lives in its own
+# section, so the file descends by scope: display → tooltip → pages → forms →
+# thresholds and the rest.
 [display]
-poll_interval    = 1.5     # seconds between polls (rewrites both HTML files)
+poll_interval    = 1.5     # seconds between polls (rewrites the HTML file)
 history_interval = 1.5     # history buffer cadence, independent of poll: read by
                            # spark, braille AND the graphs page, so it belongs to
                            # none of them and stays global
-# panel orientation: no knob, auto-detected from the Plasma panel's edge
-
-# VERTICAL panel visuals (bar, spark, braille) auto-sized to the real width:
-# the plasmoid publishes usable width + glyph advance to <runtime>/state/geom,
-# the daemon computes everything in config._auto_fit_panel
-# (cols = width/advance → panel_min_width, bar width, panel_font_size,
-# spark/braille lengths). The tooltip width is auto-derived too — the main
-# page's canonical (max) width, config.apply_canonical_width. Only the bar's
-# strip thickness (bar_panel.height) and the tooltip spark/braille lengths
-# remain in the TOML; the outside-Plasma fallbacks are defaults in config.py.
+# The width is auto-derived, never configured: the main page's canonical (max)
+# width, config.apply_canonical_width — replaced by the widget's own usable
+# width when fit mode is on (it publishes width + glyph advance to
+# <runtime>/state/geom-desktop). Only the visual lengths live in the TOML.
 [spark_tooltip]   # + [braille_tooltip] (2 samples/character)
 cpu_spark_length = 10
 mem_spark_length = 10
-[bar_panel]           # + [bar_tooltip]
-height     = 3        # strip thickness in px (0 = inherit); width AUTO in vertical
-                      # the █/░ glyphs are the form itself, fixed in traces.py
+[bar_tooltip]
+width      = 10       # the █/░ glyphs are the form itself, fixed in traces.py
+# height   = 0        # strip thickness in px (0 = inherit the widget's font)
 
-# ── Sections: each surface is an ordered list of typed sections; each
-# section has a title (rendered only in the tooltip) and an ordered item list.
+# ── Sections: the view is an ordered list of typed sections; each section has
+# a title and an ordered item list.
 # Listing an item = enabling it; list order = render order. An item shows up
 # only if listed AND its hardware is present (gate in the code,
 # formatter._available) — so lists can be generous and every machine shows
 # only what it has; a section with no visible item collapses entirely.
 # Machine blocks override per section key (items / items_add / items_remove,
 # and order_add). `pirostats list-items` lists the available names.
-#
-# A scalar beside `order` is an OPTION of that surface, not a section: it rides
-# the machine/orientation overrides exactly like the item lists, and the `order`
-# walk in config._parse_surface steps over it. `glyphs` is the one such option
-# today — panel-only, since a panel label IS the glyph (dropping it drops the
-# cell) while a tooltip label is glyph+word.
-[panel]
-order  = ["cpumem", "thermal", "batteries"]
-glyphs = true
-[panel.cpumem]
-items = ["cpu_usage:spark", "cpu_usage", "mem_usage"]
-[panel.thermal]
-items = ["cpu_temp"]
-
 [tooltip]
-order = ["cpumem", "drives", "gpu", "thermal", "batteries", "io", "load"]
+order = ["cpumem", "drives", "gpu", "thermal", "batteries", "io", "system"]
 [tooltip.cpumem]
 title = "━━━ Cpu & Mem ━━━"
 items = ["cpu_usage:spark_value", "mem_usage:spark_value", "cpu_freq"]
@@ -302,18 +278,14 @@ computes it once (see §7).
 
 ## 3. Formatter
 
-`PanelFormatter(cfg, hw)` wraps config and hardware; two methods sharing the
-same data source produce the HTML (color is a CSS class name, defined only in
+`PanelFormatter(cfg, hw)` wraps config and hardware; one method produces the
+HTML from one data source (color is a CSS class name, defined only in
 `style-dark.css` — this never decides what a color looks like):
 
 ```python
 class PanelFormatter:
-    def format_panel(self, r: Readings, css: str = "", timings=None) -> str:
-        """Panel's compact strip (glyph + value, one physical row either
-        horizontal or laid out vertically)."""
-
     def format_tooltip(self, r: Readings, css: str = "", timings=None) -> str:
-        """Tooltip: glyph+word labels, sections with a title, colors via CSS class."""
+        """The view: glyph+word labels, sections with a title, colors via CSS class."""
 ```
 
 Each responsibility has its own module: `sensors` reads, `registry`/`formatter`/`items`
@@ -345,16 +317,10 @@ collapsed onto one combined-row skeleton and one standalone builder; the simple
 label+value rows stay as distinct methods because their logic is genuinely
 different. The complete layout-plan schema is in `docs/LAYOUT.md`.
 
-**DERIVED placement.** Where an item can go isn't written by hand: it's *derived*
-as the intersection of its FORM's surfaces and its METRIC's
-(`metrics.item_surfaces`). A complex form (combo, two-pair) lives
-only in the tooltip because its form isn't admitted in the panel; a
-tooltip-only metric (uptime, load_avg) stays out of the panel because of the
-metric; conversely a bare form (bar/spark/braille — a trace with no label at
-all) stays out of the tooltip because of the form. `load_config` enforces this
-(`_drop_misplaced_items`: a token on a surface its actual surfaces don't admit
-is dropped from the section, with a stderr warning), and `pirostats list-items`
-lists every item with its placement.
+**One surface.** The widget has a single view, so a metric no longer declares
+where it may go: the only guardrail left is the token check (`load_config`'s
+`_drop_unknown_items`: a typo'd name is dropped from its section, with a stderr
+warning), and `pirostats list-items` prints the forms each metric supports.
 
 **Demand-driven collection.** Every `Metric` (metrics.py) declares its `needs`
 (sensor capabilities); `collect()` reads a sensor only if a capability is
@@ -410,9 +376,8 @@ def run_daemon(cfg_path):
     notif = NotifState()
 
     # Non-blocking first paint: skip_slow skips the slow cold sensors,
-    # the panel is populated in ~70ms instead of staying blank for ~1-2s.
+    # the widget is populated in ~70ms instead of staying blank for ~1-2s.
     r = collect(state, hw, cfg, skip_slow=True)
-    _write_atomic(OUT_FILE,     fmt.format_panel(r, css=css))
     _write_atomic(TOOLTIP_FILE, fmt.format_tooltip(r, css=css))
 
     while True:
@@ -424,21 +389,20 @@ def run_daemon(cfg_path):
         cfg, fmt = _maybe_reload(...)
         r = collect(state, hw, cfg)
         notif = check_and_notify(r, cfg, notif, hw)
-        _write_atomic(OUT_FILE,     fmt.format_panel(r, css=css))
         _write_atomic(TOOLTIP_FILE, fmt.format_tooltip(r, css=css))
         time.sleep(max(0, cfg.display.poll_interval - (time.monotonic() - start)))
 ```
 
 `_write_atomic`: writes to `.tmp` then `os.replace()` — atomic, no race
-condition with the plasmoid's `cat`. `PANEL_FILE`/`TOOLTIP_FILE` (runtime.py) are
-`<runtime>/{panel,tooltip}.html`. The rename is also what the applet's watcher sees;
+condition with the plasmoid's `cat`. `TOOLTIP_FILE` (runtime.py) is
+`<runtime>/tooltip.html`. The rename is also what the applet's watcher sees;
 renaming over the target swaps the inode, which is why the applet watches the
-directory rather than the two files.
+directory rather than the file.
 
 The loop also watches, by `mtime`, three files outside the repo, each
-triggering a targeted reload: `plasma-org.kde.plasma.desktop-appletsrc` and
-`<runtime>/state/geom` (panel orientation / vertical auto-fit), and
-`~/.config/kdeglobals` (the desktop color scheme).
+triggering a targeted reload: `<runtime>/state/geom-desktop` (the widget's
+width/advance/fit), `~/.config/kdeglobals` (the desktop color scheme), and the
+config/machines pair above.
 
 **Light/dark stylesheet.** There is no boolean "is dark" flag in Plasma, and
 the scheme name (`BreezeDark`) is unreliable for custom schemes, so
@@ -537,11 +501,11 @@ uptime ≥ TTL instead of triggering it immediately.)
 Subcommands that don't require the daemon to be running: they perform a single
 poll (or not even that) and then exit.
 - `probe`: probes the hardware and prints every raw reading, **no render**.
-- `render`: renders panel/tooltip. `--component panel|tooltip|both` (default both), `--format text|html` (default text → stdout; html → `/tmp/pirostats_render_{panel,tooltip}.html`). Production CSS (the inspection overlay is a live-widget aid, not a render flag).
+- `render`: renders the view. `--format text|html` (default text → stdout; html → `/tmp/pirostats_render_tooltip.html`), `--page` for one deep-dive page. Production CSS (the inspection overlay is a live-widget aid, not a render flag).
 - `profiling`: timing report (cold/warm cache, per-section/per-item).
-- `list-items`: lists the available items with their placement (panel/tooltip).
+- `list-items`: lists the available metrics and the forms each supports.
 
-There is no `--overlay` flag: the inspection overlay (`style-overlay.css`) is a config key — `overlay = true` under `[display]` in `config.toml`, hot-reloaded like the rest of the file and watched on the live panel/tooltip.
+There is no `--overlay` flag: the inspection overlay (`style-overlay.css`) is a config key — `overlay = true` under `[display]` in `config.toml`, hot-reloaded like the rest of the file and watched on the live widget.
 
 `probe` discovers the hardware, runs the warm-up + one poll, and prints
 hardware and readings to stdout in a readable format.
@@ -561,9 +525,6 @@ cpu_usage:    42 %
 cpu_temp:     61 °C
 mem_usage:    58 %
 ...
-
-── Panel output ─────────────────────────────────────────────
-<formatted panel output>
 
 ── Tooltip output ───────────────────────────────────────────
 <formatted tooltip output>

@@ -1,15 +1,14 @@
 """Golden/snapshot test: the regression safety net for the metric×form model.
 
-Renders the panel (vertical + horizontal) and the tooltip with a COMPLETE
-hardware/readings fixture and compares them byte-for-byte against the
-snapshots in tests/golden/. Any change to the rendered HTML — a render port,
-a CSS migration, table collapsing — must leave these unchanged. If a change is
-INTENDED, regenerate the snapshots:
+Renders the widget view with a COMPLETE hardware/readings fixture and compares
+it byte-for-byte against the snapshot in tests/golden/. Any change to the
+rendered HTML — a render port, a CSS migration — must leave it unchanged. If a
+change is INTENDED, regenerate the snapshot:
 
     UPDATE_GOLDEN=1 python3 -m pytest tests/test_golden_render.py
 
 The fixture turns on every piece of hardware and populates every reading, so
-every configured item (in both orientations) actually renders.
+every configured item actually renders.
 """
 import os
 from pathlib import Path
@@ -17,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import config
-from config import load_config, apply_canonical_width, PanelGeometry
+from config import load_config, apply_canonical_width
 from formatter import PanelFormatter
 from nl80211 import Rate as WifiRate
 from sensors import HardwareInfo, Readings, DiskUsage, BatterySys, BatteryPeriph
@@ -74,45 +73,32 @@ def _full_readings() -> Readings:
     )
 
 
-def _render(vertical: bool, kind: str) -> str:
-    cfg = load_config(vertical=vertical)
+def _render() -> str:
+    cfg = load_config()
     fmt = PanelFormatter(cfg, _full_hw())
     r = _full_readings()
-    if kind != "panel":
-        # Match the runtime: the tooltip width is the derived canonical, not the
-        # raw config value (now 0/auto), so the golden reflects the real width.
-        apply_canonical_width(cfg, fmt.canonical_width(r))
-    return fmt.format_panel(r) if kind == "panel" else fmt.format_tooltip(r)
+    # Match the runtime: the width is the derived canonical, not the raw config
+    # value (now 0/auto), so the golden reflects the real width.
+    apply_canonical_width(cfg, fmt.canonical_width(r))
+    return fmt.format_tooltip(r)
 
 
-CASES = [
-    ("panel_v", True, "panel"),
-    ("panel_h", False, "panel"),
-    ("tooltip", True, "tooltip"),
-]
-
-
-@pytest.mark.parametrize("name,vertical,kind", CASES)
-def test_golden_render(name, vertical, kind, monkeypatch):
-    # FIXED geometry: without usable_px/glyph_adv the vertical panel's auto-fit
-    # doesn't trigger and the width is config's own defaults — so the snapshot
-    # doesn't depend on /tmp/pirostats_geom, which a live daemon writes and rewrites.
-    monkeypatch.setattr(config, "detect_panel_geometry", lambda: PanelGeometry(vertical=True))
+def test_golden_render(monkeypatch):
+    # NO desktop geometry: the snapshot must not depend on
+    # $XDG_RUNTIME_DIR/pirostats/state/geom-desktop, which a live widget writes
+    # and rewrites — absent, the width is the canonical alone.
+    monkeypatch.setattr(config, "_read_desktop_geom", lambda: None)
     # NO machine block: load_config() would otherwise merge whichever one matches
     # the machine running the suite (~/.config/pirostats/machines.toml included),
     # so the snapshot would encode the contributor's hardware instead of the
     # shipped defaults.
     monkeypatch.setattr(config, "detect_machine", lambda machines: None)
-    # FIXED time: battery_sys in the panel alternates percentage/watts based on
-    # time.time() // interval — freezing it pins the phase, otherwise panel_v
-    # would change every few seconds.
-    monkeypatch.setattr("time.time", lambda: 1_000_000.0)
-    out = _render(vertical, kind)
-    path = GOLDEN / f"{name}.html"
+    out = _render()
+    path = GOLDEN / "tooltip.html"
     if os.environ.get("UPDATE_GOLDEN"):
         path.write_text(out)
-        pytest.skip(f"golden {name} regenerated")
+        pytest.skip("golden regenerated")
     assert out == path.read_text(), (
-        f"Rendered HTML differs from snapshot {name}.html — if intended, regenerate with "
-        f"UPDATE_GOLDEN=1"
+        "Rendered HTML differs from snapshot tooltip.html — if intended, regenerate with "
+        "UPDATE_GOLDEN=1"
     )

@@ -1,44 +1,40 @@
 # PiroStats
 
-System stats in your **KDE Plasma** panel, plus a rich, paginated tooltip — driven
+System stats on your **KDE Plasma desktop**, in a rich, paginated widget — driven
 by a lightweight Python daemon.
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="screenshots/panel-horizontal.png" alt="Horizontal panel + full stats tooltip" width="50%"><br><em>Horizontal panel + full stats tooltip</em></td>
-    <td align="center" width="50%"><img src="screenshots/panel-vertical.png" alt="Vertical panel + full stats tooltip" width="50%"><br><em>Vertical panel + full stats tooltip</em></td>
+    <td align="center" width="50%"><img src="screenshots/desktop-white-text.png" alt="Desktop mode, white text" width="50%"><br><em>Desktop mode — transparent, white text</em></td>
+    <td align="center" width="50%"><img src="screenshots/desktop-black-text.png" alt="Desktop mode, black text" width="50%"><br><em>Desktop mode — transparent, black text</em></td>
   </tr>
   <tr>
     <td align="center" width="50%"><img src="screenshots/graphs.png" alt="Graphs page" width="50%"><br><em>Graphs page</em></td>
     <td align="center" width="50%"><img src="screenshots/process.png" alt="Top processes page" width="50%"><br><em>Top processes page</em></td>
   </tr>
-  <tr>
-    <td align="center" width="50%"><img src="screenshots/desktop-white-text.png" alt="Desktop mode, white text" width="50%"><br><em>Desktop mode — transparent, white text</em></td>
-    <td align="center" width="50%"><img src="screenshots/desktop-black-text.png" alt="Desktop mode, black text" width="50%"><br><em>Desktop mode — transparent, black text</em></td>
-  </tr>
 </table>
 
 PiroStats renders CPU, memory, drives, GPU, temperatures, batteries, network and
 load as HTML that a bundled Plasma applet displays. The daemon runs in memory and
-atomically writes the panel and tooltip to /tmp, and the applet just cats them, so
+atomically writes the widget's HTML to /tmp, and the applet just cats it, so
 there are **zero process forks in the hot path**.
 
 ## Features
 
-- **Panel** — compact live stats (usage bars/sparks, temperatures, battery, …),
-  auto-fitted to the panel's size and orientation (horizontal or vertical).
-- **Tooltip** — the full stats view on hover, grouped into sections.
-- **Deep-dive pages** — scroll the mouse wheel over the widget to page through the
-  tooltip: top processes, per-core CPU, listening connections, fastfetch system
-  info, and history graphs (CPU / memory / GPU / network area charts). Enable and
-  order them in the config.
-- **Pin** — middle-click keeps the tooltip open as a persistent popup, so you can
-  watch the graphs live without holding the pointer over the widget.
-- **Desktop mode** — drop the widget straight onto the desktop for an always-on,
-  conky-style readout. Choose Plasma's background or keep it transparent on the
-  wallpaper, pick the text and outline colors for legibility over any image, and
-  scroll to page through the views. Set it in the widget's *Appearance* page (the
-  Desktop options appear only when it's on the desktop).
+- **Desktop only** — the widget lives on the desktop, where it has the room for the
+  full stats view. A panel placement is refused: KDE's metadata can't express that
+  (libplasma lists every applet on a desktop session), so the applet itself says
+  "Desktop only" and stops instead of rendering a cramped strip.
+- **Sections** — the stats view grouped into titled sections (CPU & MEM, drives,
+  GPU, thermal, batteries, I/O, system), each an ordered list of items in the
+  config.
+- **Deep-dive pages** — scroll the mouse wheel over the widget to page through it:
+  top processes, per-core CPU, listening connections, fastfetch system info, and
+  history graphs (CPU / memory / GPU / network area charts). Enable and order them
+  in the config.
+- **Look** — Plasma's background or transparent on the wallpaper, with the text
+  and halo colors that stay legible over any image, and a width the daemon renders
+  to. Set it in the widget's *Appearance* page.
 - **Auto light/dark** — follows the Plasma color scheme, hot-reloaded.
 - **Per-machine overrides** — sensor mappings and item tweaks auto-detected from
   the DMI board/product name, so one config works across all your machines.
@@ -81,9 +77,9 @@ paths as the AUR package); `DESTDIR` stages the files in a folder without touchi
 the system. `/usr/share/pirostats/` keeps a copy of `uninstall.sh` and the commit
 it was installed from.
 
-Then add the widget: **right-click a panel → Add Widgets → search "PiroStats"**.
+Then add the widget: **right-click the desktop → Add Widgets → search "PiroStats"**.
 
-install.sh restarts plasmashell (a couple of seconds, the panel reloads) so the widget shows up in the list and an upgraded applet is reloaded. Re-run it to upgrade.
+install.sh restarts plasmashell (a couple of seconds, the desktop reloads) so the widget shows up in the list and an upgraded applet is reloaded. Re-run it to upgrade.
 Remove everything with uninstall.sh (or `/usr/share/pirostats/uninstall.sh`, which
 needs no clone).
 
@@ -93,14 +89,12 @@ The installed tree under **/usr/lib/pirostats/** holds read-only defaults; your
 overrides go in **~/.config/pirostats/**. Copy a default across and edit it —
 everything hot-reloads.
 
-- **config.toml** — behavior and data only (thresholds, glyphs, item order,
-  hardware). Each surface (panel, tooltip) is a set of typed sections (cpumem,
-  thermal, drives, gpu, batteries, io, load) with an order and per-section items.
-  A config.toml in ~/.config/pirostats replaces the shipped one; run
-  **pirostats list-items** for the valid metric:form names — it also prints where
-  each one can go. An item listed on a surface it isn't meant for (a bare
-  `cpu_usage:spark`, which carries no label, in a tooltip section) is dropped
-  with a warning on the daemon's log, as is a typo'd name.
+- **config.toml** — behavior and data only (thresholds, item order, hardware).
+  The view is a set of typed sections (cpumem, thermal, drives, gpu, batteries,
+  io, system) with an order and per-section items. A config.toml in
+  ~/.config/pirostats replaces the shipped one; run **pirostats list-items** for
+  the valid metric:form names and the forms each metric supports. A typo'd name
+  is dropped with a warning on the daemon's log.
 - **Machines** — got more than one PC? The shipped machines.toml is just a how-to;
   list your machines in ~/.config/pirostats/machines.toml, each with a detection
   rule and its tweaks. The one matching the current host is merged on top of the
@@ -110,8 +104,8 @@ everything hot-reloads.
   config.toml never carries colors. Glyphs live in style/icons.toml, labels in
   lang/en.toml.
 
-Everything hot-reloads: editing the TOML/CSS, switching the Global Theme, or moving
-the panel between edges re-adapts the daemon on the next poll — no restart needed.
+Everything hot-reloads: editing the TOML/CSS or switching the Global Theme
+re-adapts the daemon on the next poll — no restart needed.
 
 ## CLI
 
@@ -128,8 +122,8 @@ systemctl --user status pirostats   # the live daemon
 
 The daemon's pipeline (in src/: sensors → formatter → render_model → mono_render)
 renders the stats as monospace-aligned HTML; the applet in plasmoid/ displays it
-and publishes the live panel geometry back to the daemon, which auto-fits the bars
-and sparks to it. See [docs/](docs/) for the design (DESIGN.md), layout
+and publishes its own width and glyph advance back to the daemon, which sizes the
+view (and the graphs page) to them. See [docs/](docs/) for the design (DESIGN.md), layout
 (LAYOUT.md), item catalogue (ITEMS.md) and performance (PERFORMANCE.md) notes.
 
 ## License & credits

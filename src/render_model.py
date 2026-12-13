@@ -1,9 +1,8 @@
 """
-Cell/Row/Block model shared by the panel and tooltip renderers, plus the
-pure value->CSS-class threshold functions. The HTML serialization itself
-lives elsewhere: table-free monospace in mono_render (tooltip + vertical
-panel), inline <span> in render_row_inline (horizontal panel). No Config/
-color dependency here: colors live only in style-dark.css.
+Cell/Row/Block model behind the renderer, plus the pure value->CSS-class
+threshold functions. The HTML serialization itself lives in mono_render
+(table-free monospace). No Config/color dependency here: colors live only in
+style-dark.css.
 """
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ from typing import NamedTuple, Optional
 
 
 # What a value cell shows when the reading is missing (sensor absent, not read
-# yet, hardware silent). One placeholder for every item on both surfaces, so a
+# yet, hardware silent). One placeholder for every item, so a
 # gap always reads the same way; it's the model's vocabulary, not a setting.
 EMPTY_VALUE = "--"
 
@@ -26,7 +25,7 @@ class Cell:
     align: str = "left"   # "left" | "right"
     # Structural inter-cell spacing, kept OUT of `text`: a minimum cosmetic gap
     # in monospace columns (one &nbsp; each), materialized at render time by the
-    # serializers (mono_render / render_row_inline), never baked into the
+    # serializer (mono_render), never baked into the
     # content. Separating it from `text` keeps the visible-width math on real
     # content and makes the spacing explicit and inspectable. pad_left is the
     # leading gap (e.g. a value column sitting flush after a left-aligned
@@ -34,22 +33,6 @@ class Cell:
     # from gluing onto the next half's label in a two-pair row).
     pad_left: int = 0
     pad_right: int = 0
-    # Minimum on-screen width the cell reserves regardless of its current
-    # content, so a value that changes digit count (e.g. cpu_usage 9% -> 10%)
-    # doesn't change the cell's footprint and shift its neighbours. Only the
-    # inline serializer (horizontal panel) honours it — mono_render already
-    # pads every cell to a per-column width, so the vertical panel and tooltip
-    # are stable without it. The deficit is padded on the side opposite the
-    # alignment (right-aligned values get leading &nbsp;).
-    min_width: int = 0
-    # Override for the cell's monospace-column footprint, decoupling the LAYOUT
-    # width from the on-screen character count. Needed when a cell is drawn at a
-    # different font-size than the rest: a progress bar with a small
-    # bar_panel.height paints N block chars but occupies far fewer full-size
-    # columns in pixels, so the value rows aligning to it must reserve the
-    # PIXEL-equivalent width, not N (see traces.bar_row / mono_render
-    # _cell_width). None = use the real visible width.
-    layout_width: Optional[int] = None
 
 
 Row = list[Cell]
@@ -101,39 +84,22 @@ def cell_inner(cell: Cell) -> str:
 # .item-cpu_temp .val"). Kept here, free of any Config/formatter dependency, so
 # the item registry can build cells without importing the formatter.
 
-def _val_cell(text: str, cls: Optional[str] = None, ident: Optional[Ident] = None,
-              min_width: int = 0) -> Cell:
+def _val_cell(text: str, cls: Optional[str] = None, ident: Optional[Ident] = None) -> Cell:
     css = "val" + (f" {ident.css}" if ident else "") + (f" {cls}" if cls else "")
-    return Cell(text=text, css_class=css, align="right", min_width=min_width)
+    return Cell(text=text, css_class=css, align="right")
 
 
 def _aux_cell(text: str, cls: Optional[str] = None, ident: Optional[Ident] = None,
-              pad_left: int = 0, pad_right: int = 0,
-              layout_width: Optional[int] = None) -> Cell:
+              pad_left: int = 0, pad_right: int = 0) -> Cell:
     """"aux"-role cell (spark/bar spans, a process name, a rate column).
-    pad_left/pad_right are structural inter-cell gaps kept out of `text` (see Cell).
-    layout_width overrides the column footprint when the cell is drawn at a
-    different font-size than the value rows (small-font bar — see Cell)."""
+    pad_left/pad_right are structural inter-cell gaps kept out of `text` (see Cell)."""
     css = "aux" + (f" {ident.css}" if ident else "") + (f" {cls}" if cls else "")
-    return Cell(text=text, css_class=css, pad_left=pad_left, pad_right=pad_right,
-                layout_width=layout_width)
+    return Cell(text=text, css_class=css, pad_left=pad_left, pad_right=pad_right)
 
 
-def _fmt_perc(pv: int, tooltip: bool) -> str:
-    """Percent string: the compact panel drops the '%' and the cap at 100
-    (so a full bar reads '100', not '100%'); the tooltip always keeps '%'."""
-    if pv >= 100 and not tooltip:
-        return str(pv)
+def _fmt_perc(pv: int) -> str:
+    """Percent string with the '%' sign."""
     return f"{pv}%"
-
-
-# Reserved width for percent value cells in the horizontal panel: 3 columns —
-# the widest a panel % gets ("100", or "10%".."99%") — so a value going 9% ->
-# 10% doesn't widen its item and shift its neighbours. Matches the natural
-# width the vertical panel (mono_render) already gives the same column, so the
-# two panels look the same. Only render_row_inline honours min_width; it's a
-# floor, so the rare single-digit "9%" just sits right-aligned in the 3 cols.
-PERCENT_PANEL_WIDTH = 3
 
 
 @dataclass
@@ -279,25 +245,3 @@ def _separator_rule_html(size: str) -> str:
     constraint at all, which made the whole tooltip auto-size wider than
     every other block."""
     return f'<div width="100%" class="separator-rule-{size}">&nbsp;</div>'
-
-
-def render_row_inline(row: Row) -> str:
-    """Single-line (horizontal panel) rendering: cells become consecutive
-    <span>, no table — there's only one physical line, no column to align.
-    Cells are joined by a single &nbsp; wrapped in a .gap span (role-tagged
-    like the cells, so the inspection overlay can colour the inter-cell gap;
-    colourless otherwise). Structural pad_left/pad_right are materialized
-    inside each span via cell_inner."""
-    parts = []
-    for cell in row:
-        attrs = f' class="{cell.css_class}"' if cell.css_class else ""
-        inner = cell_inner(cell)
-        # Reserve min_width so the cell's footprint stays fixed as its content's
-        # digit count changes (e.g. 9% -> 10%), keeping neighbours from shifting.
-        # The deficit pads inside the span (part of the cell, not a .gap) on the
-        # side opposite the alignment.
-        deficit = cell.min_width - (cell.pad_left + visible_width(cell.text) + cell.pad_right)
-        if deficit > 0:
-            inner = (_nbsp(deficit) + inner) if cell.align == "right" else (inner + _nbsp(deficit))
-        parts.append(f"<span{attrs}>{inner}</span>")
-    return '<span class="gap">&nbsp;</span>'.join(parts)

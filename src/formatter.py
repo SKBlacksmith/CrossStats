@@ -1,7 +1,7 @@
 """
 Output formatter: builds Row/Cell data (see render_model.py) for each enabled
 item, then serializes it to HTML — table-free monospace (mono_render) for the
-tooltip and the vertical panel, inline <span> (render_row_inline) for the
+tooltip: table-free monospace
 horizontal panel (a single physical line). Color is a CSS class name, defined
 visually only in style-dark.css — this module never decides what a color
 looks like.
@@ -13,7 +13,6 @@ import base64
 import copy
 import html
 import re
-import time
 
 import chart
 from config import Config
@@ -21,7 +20,6 @@ from render_model import (
     Cell,
     EMPTY_VALUE,
     Ident,
-    PERCENT_PANEL_WIDTH,
     Row,
     SEPARATOR_ITEMS,
     Separator,
@@ -33,7 +31,6 @@ from render_model import (
     css_class_battery,
     css_class_from_thresholds,
     group_rows_into_blocks,
-    render_row_inline,
     render_three_col_row,
     render_two_pair_row,
 )
@@ -56,13 +53,6 @@ _TOP_PROCESS_MIN_PID   = 6
 _TOP_PROCESS_COMM_MIN  = 15                    # base COMMAND column (grows to fill)
 _TOP_PROCESS_SIDE_COLS = 2 + 1 + 4 + 1 + 5     # gaps + %CPU + %MEM around PID/COMMAND
 _TOP_PROCESS_MIN_WIDTH = _TOP_PROCESS_MIN_PID + _TOP_PROCESS_COMM_MIN + _TOP_PROCESS_SIDE_COLS  # = 34
-
-# Seconds each half of the panel battery's %/watt alternation stays on screen.
-# How the item behaves, not a setting: the panel has room for one value at a
-# time, and this is the dwell that reads as deliberate rather than flickery.
-# The tooltip has the room for both, so it shows them side by side instead.
-_BATTERY_ALTERNATE_SECONDS = 5
-
 
 def _net_fmt(bps: int) -> str:
     k = bps // 1000
@@ -130,8 +120,7 @@ def _separator_size(name: str) -> Optional[str]:
     """Map the TOML item name 'separator_small' / 'separator_big' to its
     Separator size, or None for a real item. Lets a section's `items` list
     interleave explicit gaps between rows (drawn by mono_render as a
-    .separator-rule-small/-big div). Only the vertical panel and the tooltip
-    render them; the horizontal panel skips non-row entries (see format_panel),
+    .separator-rule-small/-big div).
     so a panel separator is naturally vertical-only. Duplicates in the list are
     fine — repeat the name wherever a gap is wanted."""
     return SEPARATOR_ITEMS.get(name)
@@ -166,61 +155,17 @@ def _normalize_separators(entries: list[Row | Separator]) -> list[Row | Separato
     return out
 
 
-# ── Panel/tooltip formatter ────────────────────────────────────────────────────
+# ── Widget formatter ──────────────────────────────────────────────────────────
 
 class PanelFormatter:
     def __init__(self, cfg: Config, hw: HardwareInfo):
         self._cfg = cfg
         self._hw  = hw
-        # Orientation resolved once in load_config (auto-detected from the Plasma
-        # panel edge, or forced via render --layout) and stored on the Config.
-        self._vertical = cfg.vertical
         # canonical_width memo: cfg/hw are fixed per instance (the daemon rebuilds
         # the formatter on reload/rescan), so the width changes only with the few
         # reading-derived inputs in _canonical_sig — cache keyed on those.
         self._canonical_key: object = None
         self._canonical_cache = 0
-
-    def format_panel(self, r: Readings, css: str = "", timings: Optional[dict[str, float]] = None) -> str:
-        entries = self._build_entries(r, tooltip=False, timings=timings)
-        if self._vertical:
-            blocks = group_rows_into_blocks(entries)
-            # Table-free monospace, same as the tooltip (see mono_render): the
-            # vertical panel pays the live <table> re-layout tax every poll,
-            # 24/7. Smaller than the tooltip's (fewer/tinier tables) but
-            # always-on, so worth shedding. Horizontal panel is already
-            # table-free (render_row_inline below).
-            # min_width: floors the global_width so that, absent the bar (the
-            # widest item), the glyph↔value pad doesn't shrink to zero and
-            # make them touch — same mechanism as the tooltip's
-            # display.panel_min_width knob.
-            body = render_blocks_monospace(blocks, min_width=self._cfg.display.panel_min_width)
-            root_class = "panel panel-v"
-        else:
-            # Horizontal strip: rows joined by an inter-item gap span whose width
-            # is CSS letter-spacing on an &nbsp; anchor — Qt's RichText ignores
-            # CSS width, and font-size would inflate the row height, while
-            # letter-spacing adds pure horizontal advance. `.item-gap` is the
-            # default gap (set in style-dark.css); a separator_small/big dropped
-            # between two items swaps that one gap
-            # for `.separator-rule-small/-big` (wider, for grouping). The `.gap`
-            # tag also lets the inspection overlay colour it; consecutive/edge
-            # separators are already collapsed/dropped by _normalize_separators.
-            parts: list[str] = []
-            pending: Optional[str] = None   # separator size waiting before the next row
-            for entry in entries:
-                if isinstance(entry, Separator):
-                    pending = entry.size
-                    continue
-                if parts:
-                    cls = f"separator-rule-{pending}" if pending else "item-gap"
-                    parts.append(f'<span class="gap {cls}">&nbsp;</span>')
-                parts.append(render_row_inline(entry))
-                pending = None
-            body = "".join(parts)
-            root_class = "panel panel-h"
-        style = f"<style>{css}</style>" if css else ""
-        return f'{style}<div class="{root_class}">{body}</div>'
 
     def _wrap_tooltip(self, body: str, css: str, header: str = "", footer: str = "") -> str:
         """The tooltip shell shared by the full view and the deep-dive pages:
@@ -434,7 +379,7 @@ class PanelFormatter:
         return self._wrap_tooltip(top_gap + spacer.join(blocks), css, header=header, footer=footer)
 
     def canonical_width(self, r: Readings) -> int:
-        """The tooltip's width in monospace columns: the widest surface it holds
+        """The view's width in monospace columns: the widest row it holds
         on this machine, so every page renders at one width and none resizes as
         content fluctuates. Dominated by the full page, rendered against
         _maxed_readings (every volatile field at its bounded max); because the
@@ -451,7 +396,7 @@ class PanelFormatter:
         compare, not a rebuild."""
         key = self._canonical_sig(r)
         if key != self._canonical_key:
-            entries = self._build_entries(_maxed_readings(r, self._hw), tooltip=True)
+            entries = self._build_entries(_maxed_readings(r, self._hw))
             w = global_width_of(group_rows_into_blocks(entries), 0)
             if "processes" in self._cfg.pages.order:
                 w = max(w, _TOP_PROCESS_MIN_WIDTH)
@@ -470,7 +415,7 @@ class PanelFormatter:
 
     def format_tooltip(self, r: Readings, css: str = "", timings: Optional[dict[str, float]] = None,
                        pager_fn: Optional[Callable[[int], str]] = None) -> str:
-        entries = self._build_entries(r, tooltip=True, timings=timings)
+        entries = self._build_entries(r, timings=timings)
         blocks = group_rows_into_blocks(entries)
         # Fully table-free: Qt Quick's live RichText engine re-balances <table>
         # columns on every content change, costing ~20% plasmashell CPU while
@@ -489,25 +434,22 @@ class PanelFormatter:
         return self._wrap_tooltip(body, css, footer=footer)
 
     def _build_entries(
-        self, r: Readings, tooltip: bool, timings: Optional[dict[str, float]] = None,
+        self, r: Readings, timings: Optional[dict[str, float]] = None,
     ) -> list[Row | Separator]:
-        """Walk the surface's sections (cfg.tooltip vs cfg.panel) in order. Each
-        section renders the rows of its enabled items — enabled = listed in the
-        section's `items` (membership) AND, for hardware-bound items, present
-        (see _available); items whose renderer yields no row are dropped too.
-        A section that ends up with zero rows is skipped entirely, title and
-        separator included — this is what collapses an empty 'Batteries' section
-        on a machine with no batteries.
+        """Walk the view's sections in order. Each section renders the rows of
+        its enabled items — enabled = listed in the section's `items`
+        (membership) AND, for hardware-bound items, present (see _available);
+        items whose renderer yields no row are dropped too. A section that ends
+        up with zero rows is skipped entirely, title and separator included —
+        this is what collapses an empty 'Batteries' section on a machine with no
+        batteries.
 
-        The tooltip draws each section's title (a full-width 'title'-role row,
-        its own block via the shape-change rule in group_rows_into_blocks) and a
-        big Separator between two rendered sections. The panel is a continuous
-        compact strip: sections there only drive ordering and hw-collapse — no
-        titles, no separators between them. The glyph-only (panel) vs glyph+word
-        (tooltip) label form is handled downstream by _label_cell()/_render_item().
+        Each rendered section gets its title (a full-width 'title'-role row, its
+        own block via the shape-change rule in group_rows_into_blocks) and a big
+        Separator between two rendered sections.
 
         When `timings` is passed, records elapsed ms per item (used by the profiling subcommand)."""
-        surface = self._cfg.tooltip if tooltip else self._cfg.panel
+        surface = self._cfg.tooltip
         entries: list[Row | Separator] = []
         any_section_rendered = False
 
@@ -522,15 +464,15 @@ class PanelFormatter:
                 if not self._available(name, r):
                     continue
                 with timed_section(timings, name):
-                    rows = self._render_item(name, r, tooltip)
+                    rows = self._render_item(name, r)
                 if rows:
                     has_rows = True
                     section_rows.extend(rows)
             if not has_rows:
                 continue
-            if tooltip and any_section_rendered:
+            if any_section_rendered:
                 entries.append(Separator(size="big"))
-            if tooltip and section.title:
+            if section.title:
                 # The underline is the title's own text-decoration (.tooltip .title
                 # in the style sheet): it follows the text, never the width of the
                 # frame it is drawn in.
@@ -552,41 +494,34 @@ class PanelFormatter:
         nothing is present."""
         return _registry_gate(self, name, r)
 
-    def _render_item(self, name: str, r: Readings, tooltip: bool) -> list[Row]:
+    def _render_item(self, name: str, r: Readings) -> list[Row]:
         """Render the rows for one item. Delegates to the item registry
         (items.py): the regular items are data (a list of cells via row()/per()),
         the irregular ones (net/wifi joins, bar/history rows, batteries,
         top_process) stay explicit methods on this class, wrapped as registry
         entries. An unknown name renders nothing."""
-        return _registry_render(self, name, r, tooltip)
+        return _registry_render(self, name, r)
 
     # ── Item renderers ────────────────────────────────────────────────────────
 
     def _label_cell(
-        self, ident: Ident, tooltip: bool, text: Optional[str] = None, glyph: Optional[str] = None,
+        self, ident: Ident, text: Optional[str] = None, glyph: Optional[str] = None,
     ) -> Cell:
-        """Resolve an item's label cell: glyph only in the panel, glyph + word
-        (+ tooltip delimiter, e.g. ':') in the tooltip. Glyph and word both come
-        from ident.metric (icons/labels have one row per metric); combo
-        sub-labels (live/history) arrive via text= from the call site. The CSS
-        class is the final two-axis one (ident.css = item-<metric> form-<form>)."""
+        """Resolve an item's label cell: glyph + word (+ delimiter, e.g. ':').
+        Glyph and word both come from ident.metric (icons/labels have one row per
+        metric); combo sub-labels (live/history) arrive via text= from the call
+        site. The CSS class is the final two-axis one
+        (ident.css = item-<metric> form-<form>)."""
         if glyph is None:
             glyph = self._cfg.icons.get(ident.metric, "")
-        css_class = f"label {ident.css}"
-        if not tooltip:
-            return Cell(text=glyph, css_class=css_class)
         word = text if text is not None else self._cfg.labels.get(ident.metric, "")
         dlm  = self._cfg.labels.get("delimiter", "")
-        return Cell(text=f"{glyph} {word}{dlm}", css_class=css_class)
+        return Cell(text=f"{glyph} {word}{dlm}", css_class=f"label {ident.css}")
 
-    def _explicit_label_cell(self, ident: Ident, tooltip: bool, text: str) -> Cell:
-        """A row label whose identifying text must remain visible on both
-        the compact panel and the full tooltip (used for configured NICs)."""
-        if tooltip:
-            return self._label_cell(ident, True, text=text)
-        glyph = self._cfg.icons.get(ident.metric, "")
-        prefix = f"{glyph} " if glyph else ""
-        return Cell(text=f"{prefix}{text}", css_class=f"label {ident.css}")
+    def _explicit_label_cell(self, ident: Ident, text: str) -> Cell:
+        """A row label whose identifying text must stay visible as-is (used for
+        configured NICs)."""
+        return self._label_cell(ident, text=text)
 
     def _battery_sys_is_full(self, bat: BatterySys, pv: int) -> bool:
         """True when at 100%, truly fully-charged, or capped at its charge limit."""
@@ -700,14 +635,13 @@ class PanelFormatter:
         read: Callable[[str], object],
         label_text: Callable[[str], str],
         make_value: Callable[[object], Cell],
-        tooltip: bool,
     ) -> list[Row]:
         """Shared two-per-row grid behind the pair-form items (hd_temp:pair,
         fan_speed:pair, disk_smart:pair): walk `keys`, skip any whose `read`
         returns None (instance present but no reading — self-empties the item),
         and build a (label, value) pair for the rest. `label_text` formats the
         per-instance name and `make_value` builds the value cell; the glyph,
-        tooltip delimiter and css class come from `ident`.
+        delimiter and css class come from `ident`.
 
         A single instance becomes a full-width [label, value] row so its value
         sits at the global right edge (a lone item in the 2-per-row grid would
@@ -715,7 +649,7 @@ class PanelFormatter:
         a blank filler half so every row keeps the same 2-pair shape (and stays
         in one aligned block); the first half's value gets a trailing gap so it
         doesn't touch the second half's label."""
-        dlm    = self._cfg.labels.get("delimiter", "") if tooltip else ""
+        dlm    = self._cfg.labels.get("delimiter", "")
         glyph  = self._cfg.icons.get(ident.metric, "")
         prefix = f"{glyph} " if glyph else ""   # no leading space when glyph empty
         css    = f"label {ident.css}"
@@ -743,7 +677,7 @@ class PanelFormatter:
             rows.append(render_two_pair_row(l1, v1, l2, v2))
         return rows
 
-    def _disk_smart_pair(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _disk_smart_pair(self, r: Readings) -> list[Row]:
         """SMART health for every disk that reports it, packed two drives per
         row to save vertical space (e.g. 'nvme: ✓  sda: ✓'). Temperature is NOT
         here — that's hd_temp (thermal); this is the disk-health counterpart and
@@ -760,10 +694,9 @@ class PanelFormatter:
             lambda healthy: _val_cell(self._disk_smart_icon(healthy),
                                       self._disk_smart_class(healthy),
                                       ident=ident),
-            tooltip,
         )
 
-    def _hd_temp_pair(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _hd_temp_pair(self, r: Readings) -> list[Row]:
         """Tooltip-only two-per-row variant of hd_temp: every disk's
         temperature packed two per row (same grid as _disk_smart_pair, see
         _pair_grid) instead of one row each — meant for when there are many
@@ -777,10 +710,9 @@ class PanelFormatter:
             lambda v: _val_cell(f"{v}°{TEMP_SCALE}",
                                 css_class_from_thresholds(v, cfg.thresholds.hd_temp),
                                 ident=ident),
-            tooltip,
         )
 
-    def _fan_speed_pair(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _fan_speed_pair(self, r: Readings) -> list[Row]:
         """Tooltip-only two-per-row variant of fan_speed: every fan's RPM
         packed two per row (same grid as _hd_temp_pair / _disk_smart_pair, see
         _pair_grid) instead of one row each. Dedicated glyph icons["fan_speed"].
@@ -790,14 +722,13 @@ class PanelFormatter:
             ident, self._hw.fan_paths, r.fan_speeds.get,
             lambda key: f"Fan{key}",
             lambda rpm: _val_cell(FAN_OFF if rpm == 0 else str(rpm), ident=ident),
-            tooltip,
         )
 
-    def _string_row(self, name: str, v: Optional[str], tooltip: bool) -> list[Row]:
+    def _string_row(self, name: str, v: Optional[str]) -> list[Row]:
         """Plain (label, value) row for non-numeric values (net_device,
         ip_address, wifi_ssid) — no unit, no threshold color."""
         ident = Ident(name, "value")
-        label_cell = self._label_cell(ident, tooltip)
+        label_cell = self._label_cell(ident)
         if v:
             cap = self._STR_CAPS.get(name)
             text = self._middle_ellipsis(v, cap) if cap else v
@@ -805,90 +736,78 @@ class PanelFormatter:
             text = EMPTY_VALUE
         return [[label_cell, _val_cell(text, ident=ident)]]
 
-    def _wifi_signal(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _wifi_signal(self, r: Readings) -> list[Row]:
         cfg = self._cfg
         ident = Ident("wifi_signal", "value")
-        label_cell = self._label_cell(ident, tooltip)
+        label_cell = self._label_cell(ident)
         v = r.wifi_signal
         if v is None:
             return [[label_cell, _val_cell(EMPTY_VALUE, ident=ident)]]
         thr_low, thr_high = cfg.thresholds.wifi_signal
         cls = css_class_battery(v, thr_low, thr_high)
-        return [[label_cell, _val_cell(_fmt_perc(v, tooltip), cls, ident=ident,
-                                       min_width=PERCENT_PANEL_WIDTH)]]
+        return [[label_cell, _val_cell(_fmt_perc(v), cls, ident=ident)]]
 
-    def _wifi_ant(self, r: Readings, chain: int, tooltip: bool) -> Row:
-        """One antenna's signal in dBm: '-57 dBm' in the tooltip, '-57' in the
-        panel. Colored like wifi_signal (weak = alarm), on its own dBm bands."""
+    def _wifi_ant(self, r: Readings, chain: int) -> Row:
+        """One antenna's signal in dBm ('-57 dBm'). Colored like wifi_signal
+        (weak = alarm), on its own dBm bands."""
         ident = Ident(f"wifi_ant{chain + 1}", "value")
         if chain >= len(r.wifi_chains):
-            return self._labelled(ident, tooltip, _val_cell(EMPTY_VALUE, ident=ident))
+            return self._labelled(ident, _val_cell(EMPTY_VALUE, ident=ident))
         dbm = r.wifi_chains[chain]
         thr_low, thr_high = self._cfg.thresholds.wifi_ant
-        text = f"{dbm} dBm" if tooltip else str(dbm)
-        return self._labelled(ident, tooltip, _val_cell(
-            text, css_class_battery(dbm, thr_low, thr_high), ident=ident, min_width=PERCENT_PANEL_WIDTH))
+        return self._labelled(ident, _val_cell(
+            f"{dbm} dBm", css_class_battery(dbm, thr_low, thr_high), ident=ident))
 
-    def _wifi_ants(self, r: Readings, tooltip: bool) -> Row:
-        """Every antenna's signal on one tooltip row, '-61 / -53 dBm', each value
-        colored on its own like _wifi_ant."""
+    def _wifi_ants(self, r: Readings) -> Row:
+        """Every antenna's signal on one row, '-61 / -53 dBm', each value colored
+        on its own like _wifi_ant."""
         ident = Ident("wifi_ant", "value")
-        label_cell = self._label_cell(ident, tooltip)
+        label_cell = self._label_cell(ident)
         if not r.wifi_chains:
             return [label_cell, _val_cell(EMPTY_VALUE, ident=ident)]
         thr_low, thr_high = self._cfg.thresholds.wifi_ant
         parts = [f'<span class="{css_class_battery(dbm, thr_low, thr_high)}">{dbm}</span>' for dbm in r.wifi_chains]
         return [label_cell, _val_cell(" / ".join(parts) + " dBm", ident=ident)]
 
-    def _labelled(self, ident: Ident, tooltip: bool, val: Cell) -> Row:
-        """A (label, value) row, dropping the label in a panel with `glyphs = false`
-        the way items.label() does for the regular items."""
-        if not tooltip and not self._cfg.panel.glyphs:
-            return [val]
-        return [self._label_cell(ident, tooltip), val]
+    def _labelled(self, ident: Ident, val: Cell) -> Row:
+        """A (label, value) row."""
+        return [self._label_cell(ident), val]
 
-    # The panel's wifi rate in whole Mbit/s: four digits up to Wi-Fi 7's usual
-    # rates, held there so a 3-digit dip doesn't shift the items after it.
-    _WIFI_RATE_PANEL_WIDTH = 4
-
-    def _wifi_rate(self, rate: Optional[WifiRate], name: str, tooltip: bool) -> Row:
-        """One direction of the link, in whole Mbit/s. Tooltip: 'Wifi TX: MCS 5 NSS 2
+    def _wifi_rate(self, rate: Optional[WifiRate], name: str) -> Row:
+        """One direction of the link, in whole Mbit/s: 'Wifi TX: MCS 5 NSS 2
         1153 Mbit/s', the MCS/NSS in the middle column like the battery's rate,
-        each number two columns wide ('MCS11', 'MCS 9') so the TX and RX rows line
-        up whatever the digits. Panel: the rate alone, '1153' — MCS/NSS are for
-        the tooltip. A legacy rate has no MCS/NSS and shows the bitrate alone."""
+        each number two columns wide ('MCS11', 'MCS 9') so the TX and RX rows
+        line up whatever the digits. A legacy rate has no MCS/NSS and shows the
+        bitrate alone."""
         ident = Ident(name, "value")
         params = [] if rate is None else [(key, v) for key, v in (("MCS", rate.mcs), ("NSS", rate.nss)) if v is not None]
-        if tooltip:
-            # MCS/NSS and the rate are ONE right-aligned value, not two columns:
-            # separate columns leave a gap that is whatever the row has left over
-            # (two spaces on a narrow row, none on the widest), while one value
-            # keeps the single space between them wherever the row ends up.
-            text = EMPTY_VALUE if rate is None else " ".join(
-                [f"{key}{v:>2}" for key, v in params] + [f"{rate.mbit:.0f} Mbit/s"])
-            return self._labelled(ident, tooltip, _val_cell(text, ident=ident))
-        text = EMPTY_VALUE if rate is None else f"{rate.mbit:.0f}"
-        return self._labelled(ident, tooltip, _val_cell(text, ident=ident, min_width=self._WIFI_RATE_PANEL_WIDTH))
+        # MCS/NSS and the rate are ONE right-aligned value, not two columns:
+        # separate columns leave a gap that is whatever the row has left over
+        # (two spaces on a narrow row, none on the widest), while one value
+        # keeps the single space between them wherever the row ends up.
+        text = EMPTY_VALUE if rate is None else " ".join(
+            [f"{key}{v:>2}" for key, v in params] + [f"{rate.mbit:.0f} Mbit/s"])
+        return self._labelled(ident, _val_cell(text, ident=ident))
 
-    def _net_device_ip(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _net_device_ip(self, r: Readings) -> list[Row]:
         """net_device + ip_address on one 2-cell row instead of two, e.g.
         'wlan0 - 192.168.1.5' — saves a row's worth of vertical space."""
         # The interface is middle-truncated to _NETDEV_MAX so a long
         # predictable/bridge name can't blow out the width (the IPv4 is ≤15).
         ident = Ident("net_device_ip", "value")
-        label_cell = self._label_cell(ident, tooltip)
+        label_cell = self._label_cell(ident)
         device = self._middle_ellipsis(r.net_device, self._NETDEV_MAX) if r.net_device else EMPTY_VALUE
         ip = r.ip_address or EMPTY_VALUE
         return [[label_cell, _val_cell(f" {device} - {ip}", ident=ident)]]
 
-    def _wifi_ssid_signal(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _wifi_ssid_signal(self, r: Readings) -> list[Row]:
         """wifi_ssid + wifi_signal on one 2-cell row, e.g. 'MyWifi - 80%' —
         same threshold color as _wifi_signal, applied only to the % part via
         an inline span (the rest of the value cell has no color of its own).
         The SSID is middle-truncated to _SSID_MAX so a long name can't blow out
         the tooltip width."""
         cfg = self._cfg
-        label_cell = self._label_cell(Ident("wifi_ssid_signal", "value"), tooltip)
+        label_cell = self._label_cell(Ident("wifi_ssid_signal", "value"))
         ssid = self._middle_ellipsis(r.wifi_ssid, self._SSID_MAX) if r.wifi_ssid else EMPTY_VALUE
         v = r.wifi_signal
         if v is None:
@@ -896,21 +815,20 @@ class PanelFormatter:
         else:
             thr_low, thr_high = cfg.thresholds.wifi_signal
             cls = css_class_battery(v, thr_low, thr_high)
-            signal_text = f'<span class="{cls}">{_fmt_perc(v, tooltip)}</span>'
+            signal_text = f'<span class="{cls}">{_fmt_perc(v)}</span>'
         return [[label_cell, _val_cell(f"{ssid} - {signal_text}", ident=Ident("wifi_ssid_signal", "value"))]]
 
-    def _fmt_freq(self, mhz: Optional[float], tooltip: bool) -> str:
-        """MHz -> string: GHz with 1 decimal from 1000 MHz up, integer MHz
-        below; the unit (' GHz'/' MHz') only appears in the tooltip, not the
-        compact panel. Shared by cpu_freq (with turbo) and gpu_intel_freq."""
+    def _fmt_freq(self, mhz: Optional[float]) -> str:
+        """MHz -> string: GHz with 1 decimal from 1000 MHz up, integer MHz below.
+        Shared by cpu_freq (with turbo) and gpu_intel_freq."""
         if mhz is None:
             return EMPTY_VALUE
         if mhz >= 1000:
-            return f"{mhz / 1000:.1f}" + (" GHz" if tooltip else "")
-        return f"{int(mhz)}" + (" MHz" if tooltip else "")
+            return f"{mhz / 1000:.1f} GHz"
+        return f"{int(mhz)} MHz"
 
-    def _uptime(self, r: Readings, tooltip: bool) -> Row:
-        label_cell = self._label_cell(Ident("uptime", "value"), tooltip)
+    def _uptime(self, r: Readings) -> Row:
+        label_cell = self._label_cell(Ident("uptime", "value"))
         if r.uptime is None:
             return [label_cell, _val_cell(EMPTY_VALUE, ident=Ident("uptime", "value"))]
         days, rem = divmod(r.uptime, 86400)
@@ -919,10 +837,10 @@ class PanelFormatter:
         parts += [f"{hours}h", f"{minutes}m"]
         return [label_cell, _val_cell(" ".join(parts), ident=Ident("uptime", "value"))]
 
-    def _load_avg(self, r: Readings, tooltip: bool) -> Row:
+    def _load_avg(self, r: Readings) -> Row:
         cfg   = self._cfg
         thr   = cfg.thresholds
-        label_cell = self._label_cell(Ident("load_avg", "value"), tooltip)
+        label_cell = self._label_cell(Ident("load_avg", "value"))
         if r.load_avg is None:
             return [label_cell, _val_cell(EMPTY_VALUE, ident=Ident("load_avg", "value"))]
         one, five, fifteen = r.load_avg
@@ -939,25 +857,25 @@ class PanelFormatter:
         ])
         return [label_cell, _val_cell(joined, ident=Ident("load_avg", "value"))]
 
-    def _system_info(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _system_info(self, r: Readings) -> list[Row]:
         """OS/runtime version rows, in a stable order beneath uptime + load."""
-        if not tooltip or not r.system_info:
+        if not r.system_info:
             return []
         ident = Ident("system_info", "value")
         rows: list[Row] = []
         for key in ("os", "kernel", "plasma", "frameworks", "qt", "mesa", "vulkan"):
             label = self._cfg.labels.get(f"system_info_{key}", key.title())
-            label_cell = self._label_cell(ident, tooltip, text=label)
+            label_cell = self._label_cell(ident, text=label)
             value = r.system_info.get(key) or EMPTY_VALUE
             rows.append([label_cell, _val_cell(value, ident=ident)])
         return rows
 
-    def _top_process(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _top_process(self, r: Readings) -> list[Row]:
         cfg = self._cfg
         max_len = cfg.display.top_process_name_max_len
         rows: list[Row] = []
         for i, (name, pct) in enumerate(r.top_process or [], start=1):
-            label_cell = self._label_cell(Ident("top_process", "value"), tooltip, text=f"Top {i}")
+            label_cell = self._label_cell(Ident("top_process", "value"), text=f"Top {i}")
             if max_len > 0 and len(name) > max_len:
                 name = name[:max_len - 1] + "…"
             # Uneven split: the process name needs the most room, label and
@@ -972,59 +890,52 @@ class PanelFormatter:
 
     def _dual_rate_rows(
         self, name1: str, bps1: Optional[int], name2: str, bps2: Optional[int],
-        tooltip: bool, label1: str | None = None, label2: str | None = None,
+        label1: str | None = None, label2: str | None = None,
     ) -> list[Row]:
         """Two byte-rate metrics (net_speed's Up/Down, disk_io's Read/Write)
-        formatted via _net_fmt. Tooltip and horizontal panel: the two side by
-        side on one paired 4-cell row (render_two_pair_row; mono_render splits
-        it into two halves). Vertical panel: two plain 2-cell rows, same shape
-        as every other item, so they line up in the same column layout instead
-        of forming a separate (and possibly wider) block."""
+        formatted via _net_fmt, side by side on one paired 4-cell row
+        (render_two_pair_row; mono_render splits it into two halves)."""
         id1, id2 = Ident(name1), Ident(name2)
-        lbl1 = (self._explicit_label_cell(id1, tooltip, label1) if label1 is not None
-                else self._label_cell(id1, tooltip))
-        lbl2 = (self._explicit_label_cell(id2, tooltip, label2) if label2 is not None
-                else self._label_cell(id2, tooltip))
+        lbl1 = (self._explicit_label_cell(id1, label1) if label1 is not None
+                else self._label_cell(id1))
+        lbl2 = (self._explicit_label_cell(id2, label2) if label2 is not None
+                else self._label_cell(id2))
         val1 = _val_cell(_net_fmt(bps1 or 0), ident=id1)
         val2 = _val_cell(_net_fmt(bps2 or 0), ident=id2)
-        if tooltip or not self._vertical:
-            # Trailing gap on val1: without it, val1 (right-aligned) and lbl2
-            # (left-aligned) sit flush in adjacent columns with nothing between
-            # them (e.g. "9KDown:").
-            val1.pad_right += 2
-            return [render_two_pair_row(lbl1, val1, lbl2, val2)]
-        return [[lbl1, val1], [lbl2, val2]]
+        # Trailing gap on val1: without it, val1 (right-aligned) and lbl2
+        # (left-aligned) sit flush in adjacent columns with nothing between
+        # them (e.g. "9KDown:").
+        val1.pad_right += 2
+        return [render_two_pair_row(lbl1, val1, lbl2, val2)]
 
-    def _net_speed(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _net_speed(self, r: Readings) -> list[Row]:
         if self._cfg.network.interfaces:
             rows: list[Row] = []
             for device, (up, down) in r.net_speeds.items():
                 rows.extend(self._dual_rate_rows(
-                    "net_speed_up", up, "net_speed_down", down, tooltip,
+                    "net_speed_up", up, "net_speed_down", down,
                     label1=f"{device} Up", label2=f"{device} Down"))
             return rows
         return self._dual_rate_rows(
-            "net_speed_up", r.net_up_bps, "net_speed_down", r.net_down_bps, tooltip)
+            "net_speed_up", r.net_up_bps, "net_speed_down", r.net_down_bps)
 
-    def _disk_io(self, r: Readings, tooltip: bool) -> list[Row]:
+    def _disk_io(self, r: Readings) -> list[Row]:
         return self._dual_rate_rows(
-            "disk_io_read", r.disk_read_bps, "disk_io_write", r.disk_write_bps, tooltip)
+            "disk_io_read", r.disk_read_bps, "disk_io_write", r.disk_write_bps)
 
-    def _battery_sys(self, bat: Optional[BatterySys], tooltip: bool, idx: int = 0) -> Row:
+    def _battery_sys(self, bat: Optional[BatterySys], idx: int = 0) -> Row:
         cfg   = self._cfg
         empty = EMPTY_VALUE
 
         if bat is None or not bat.perc:
-            label_cell = self._label_cell(Ident("battery_sys", "value"), tooltip, text=f"Battery {idx}")
-            if tooltip:
-                return render_three_col_row(
-                    label_cell, _aux_cell("", ident=Ident("battery_sys", "value")),
-                    _val_cell(empty, ident=Ident("battery_sys", "value")))
-            return [label_cell, _val_cell(empty, ident=Ident("battery_sys", "value"))]
+            label_cell = self._label_cell(Ident("battery_sys", "value"), text=f"Battery {idx}")
+            return render_three_col_row(
+                label_cell, _aux_cell("", ident=Ident("battery_sys", "value")),
+                _val_cell(empty, ident=Ident("battery_sys", "value")))
 
         pv    = int(bat.perc.rstrip("%"))
         label_cell = self._label_cell(
-            Ident("battery_sys", "value"), tooltip, text=f"Battery {idx}", glyph=self._battery_sys_icon(bat, pv))
+            Ident("battery_sys", "value"), text=f"Battery {idx}", glyph=self._battery_sys_icon(bat, pv))
         rate_str = ""
         if bat.rate > 0:
             if bat.state == "charging":
@@ -1040,51 +951,43 @@ class PanelFormatter:
             thr_low, thr_high = cfg.thresholds.battery_sys
             cls = css_class_battery(pv, thr_low, thr_high)
 
-        if tooltip:
-            # Rate and limit get their own middle column (label | rate/limit
-            # | value), same render_three_col_row shape as top_process, so a
-            # long combination doesn't crowd out the percentage's own
-            # right-aligned column.
-            extra_parts = [rate_str] if rate_str else []
-            if bat.limit is not None and pv >= bat.limit:
-                extra_parts.append(f"{cfg.icons.get('battery_sys_limit', '')} {bat.limit}%")
-            extra_cell = _aux_cell(" ".join(extra_parts), ident=Ident("battery_sys", "value"))
-            return render_three_col_row(
-                label_cell, extra_cell, _val_cell(bat.perc, cls, ident=Ident("battery_sys", "value")))
-
-        if rate_str and (int(time.time()) // _BATTERY_ALTERNATE_SECONDS) % 2 == 0:
-            val = rate_str
-        else:
-            val = _fmt_perc(pv, tooltip=False)
-        return [label_cell, _val_cell(val, cls, ident=Ident("battery_sys", "value"))]
+        # Rate and limit get their own middle column (label | rate/limit |
+        # value), same render_three_col_row shape as top_process, so a long
+        # combination doesn't crowd out the percentage's own right-aligned
+        # column.
+        extra_parts = [rate_str] if rate_str else []
+        if bat.limit is not None and pv >= bat.limit:
+            extra_parts.append(f"{cfg.icons.get('battery_sys_limit', '')} {bat.limit}%")
+        extra_cell = _aux_cell(" ".join(extra_parts), ident=Ident("battery_sys", "value"))
+        return render_three_col_row(
+            label_cell, extra_cell, _val_cell(bat.perc, cls, ident=Ident("battery_sys", "value")))
 
     def _battery_periph(
         self,
         bat: Optional[BatteryPeriph],
         key: str,
-        tooltip: bool,
     ) -> Row:
         cfg   = self._cfg
         thr_low, thr_high = getattr(cfg.thresholds, key, [20, 80])
-        default_cell = self._label_cell(Ident(key, "value"), tooltip)
+        default_cell = self._label_cell(Ident(key, "value"))
 
         if bat is None or not bat.perc:
             return [default_cell, _val_cell(EMPTY_VALUE, ident=Ident(key, "value"))]
 
-        label_cell = (self._label_cell(Ident(key, "value"), tooltip, text=bat.name) if tooltip and bat.name else default_cell)
+        label_cell = (self._label_cell(Ident(key, "value"), text=bat.name) if bat.name else default_cell)
         pv    = int(bat.perc.rstrip("%"))
         cls   = None if pv >= 100 else css_class_battery(pv, thr_low, thr_high)
-        return [label_cell, _val_cell(_fmt_perc(pv, tooltip), cls, ident=Ident(key, "value"))]
+        return [label_cell, _val_cell(_fmt_perc(pv), cls, ident=Ident(key, "value"))]
 
-    def _system_updates(self, r: Readings, tooltip: bool) -> Row:
-        label_cell = self._label_cell(Ident("system_updates", "value"), tooltip)
+    def _system_updates(self, r: Readings) -> Row:
+        label_cell = self._label_cell(Ident("system_updates", "value"))
         if r.system_updates is None:
             return [label_cell, _val_cell(EMPTY_VALUE, ident=Ident("system_updates", "value"))]
         cls = "crit" if r.system_updates >= 1 else None
         return [label_cell, _val_cell(str(r.system_updates), cls, ident=Ident("system_updates", "value"))]
 
-    def _server_check(self, r: Readings, tooltip: bool) -> Row:
-        label_cell = self._label_cell(Ident("server_check", "value"), tooltip)
+    def _server_check(self, r: Readings) -> Row:
+        label_cell = self._label_cell(Ident("server_check", "value"))
         if r.server_ok is None:
             return [label_cell, _val_cell(EMPTY_VALUE, ident=Ident("server_check", "value"))]
         cls = None if r.server_ok else "crit"

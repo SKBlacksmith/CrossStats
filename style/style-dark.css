@@ -1,4 +1,4 @@
-/* pirostats — stylesheet for panel (vertical/horizontal) and tooltip.
+/* pirostats — stylesheet for the widget (desktop only).
    Hot-reloaded by the daemon (edit + save, no restart) like pirostats.toml.
    Injected as a <style> block into HTML rendered by Qt's RichText engine
    (Text.RichText) — a smaller CSS subset than QTextDocument:
@@ -7,7 +7,7 @@
                 white-space,
                 text-align (incl. center), font-size (also sets a div's
                 line-box height, used below for separator thickness),
-                descendant selectors (e.g. ".panel .val")
+                descendant selectors (e.g. ".tooltip .val")
      NO EFFECT: border, CSS width/height/padding on the elements we use —
                 Qt ignores them. The separator rule pins its full width with
                 the HTML "width" attribute (not CSS); column alignment and
@@ -21,19 +21,18 @@
    just visible text).
 
    label/val/extra/title/separator-rule-* are single classes in code
-   (formatter.py/render_model.py) — panel vs tooltip is decided entirely
-   here, by scoping under each root wrapper ("panel panel-v"/"panel
-   panel-h" for the panel, "tooltip" for the tooltip). font-size set on a
-   wrapper is inherited by children that don't override it. */
+   (formatter.py/render_model.py), scoped here under the one root wrapper,
+   ".tooltip". font-size set on the wrapper is inherited by children that
+   don't override it. */
 
 
 /* ── CSS hooks reference ──────────────────────────────────────────────────
    Selector shape: <context> <role>[.item-<metric>][.form-<form>]
      A cell's classes are two ORTHOGONAL axes: .item-<metric> (what) and
      .form-<form> (how). E.g. the cpu bar = .item-cpu_usage.form-bar;
-     .form-bar alone matches ALL bars. forms: value|bar|column|spark|
-     braille|spark_value|braille_value|bar_spark|bar_braille|pair.
-     context  .panel (.panel-v | .panel-h) | .tooltip
+     .form-bar alone matches ALL bars. forms: value|bar|spark|braille|
+     spark_value|braille_value|bar_spark|bar_braille|pair.
+     context  .tooltip
      role     .label | .val | .aux (bar/spark/top_process-name/
               battery-rate) | .title (tooltip only, no .item-<name>) |
               .gap (structural inter-cell/-column padding — no ink of its
@@ -54,60 +53,15 @@
        gpu_nvidia_dec_usage gpu_nvidia_temp gpu_nvidia_fan_speed gpu_intel_usage
        gpu_intel_freq gpu_intel_dec_usage net_speed_up net_speed_down
        disk_io_read disk_io_write net_device_ip wifi_ssid_signal wifi_ant
-       wifi_ant1 wifi_ant2 wifi_tx wifi_rx battery_sys
+       wifi_tx wifi_rx battery_sys
        battery_mouse battery_kbd screen_brightness system_updates server_check
        uptime load_avg top_process
-   e.g. ".tooltip .item-cpu_temp.val", ".panel .item-battery_sys"
+   e.g. ".tooltip .item-cpu_temp.val", ".tooltip .item-battery_sys"
 
    Separators (separator_small/big in a section): .separator-rule-small |
-   .separator-rule-big. Vertical/tooltip (.panel-v/.tooltip): empty gap between
-   rows, font-size = height. Horizontal (.panel-h): gap between items, width =
-   letter-spacing; the default gap between all items is .panel-h .item-gap. */
+   .separator-rule-big — an empty gap between rows, font-size = height. */
    
    
-/* ── Panel ────────────────────────────────────────────────────────────────── */
-
-.panel-v { word-spacing: 0px; letter-spacing: 0px; }
-.panel-h { word-spacing: 0px; letter-spacing: 0px; }
-
-.panel .label { color: #fcfcfc; }
-/* .panel .val { font-weight: bold; } */
-.panel .aux { color: #fcfcfc; }
-
-/* Must come after ".panel .aux" above: same specificity (context + 1
-   class), so source order decides. State classes on an .aux cell
-   (cpu_freq's turbo label and disk_smart's OK/KO label both use
-   .active/.deactive): the bare, unscoped versions further up this file
-   lose to ".panel .aux" on specificity alone regardless of order, so they
-   need their own ".panel .<state>" here too — same colors as the unscoped
-   ones, just re-asserted at matching specificity. */
-.panel .active      { color: #fcfcfc; }
-.panel .deactive    { color: #ff6565; }
-
-/* The inspection aid (distinct backgrounds per role, to spot cell gaps/overlaps)
-   is in style-overlay.css: it loads on top of this sheet only when the inspection
-   overlay is on (`overlay = true` under [display]). The one-shot `render` serves
-   production CSS, to show the widget's real colors. */
-
-/* VERTICAL panel: separator_small/big = empty gap between blocks (rows),
-   font-size controls its height (height/padding have no effect). Scoped to
-   .panel-v (not .panel) so it does NOT touch horizontal, where
-   separator-rule-* is a width gap instead — see below. */
-.panel-v .separator-rule-small { font-size: 4px; }
-.panel-v .separator-rule-big { font-size: 8px; }
-
-/* HORIZONTAL panel: the strip is a single row, so spacing between items is
-   width, not height. Qt ignores CSS width and a large font-size would
-   inflate the row's height; letter-spacing instead adds pure horizontal
-   advance on an &nbsp; anchor (a .gap cell the formatter emits between one
-   item and the next). item-gap = default gap between all items;
-   separator-rule-small/big = wider gaps where a separator_small/big is
-   placed, for grouping. Raise the px value to space items further apart. */
-.panel-h .item-gap { letter-spacing: 2px; }
-.panel-h .separator-rule-small { letter-spacing: 8px; }
-.panel-h .separator-rule-big { letter-spacing: 18px; }
-
-
 /* ── Tooltip ──────────────────────────────────────────────────────────────── */
 
 /* title_1..4 in [tooltip]: tooltip-only, no .item-<name> (text is the TOML
@@ -129,12 +83,11 @@
 /* .tooltip .val { font-weight: bold; } */
 .tooltip .aux { color: #fcfcfc; }
 
-/* Same source-order trick as the panel's above, the same .active/.deactive
+/* Same source-order trick as .aux above, the same .active/.deactive
    re-assertion for cpu_freq's turbo label and disk_smart's OK/KO. */
 .tooltip .active      { color: #fcfcfc; }
 .tooltip .deactive    { color: #ff6565; }
 
-/* Same mechanics as the panel's separators above. */
 .tooltip .separator-rule-small { font-size: 3px; }
 .tooltip .separator-rule-big { font-size: 8px; }
 
@@ -170,11 +123,11 @@
    the filled good/warn/crit states are split per item below. */
 .bar-empty { background-color: #525252; color: #525252; word-spacing:0px; letter-spacing:0px; }
 
-/* Per-item-type overrides: cpu/mem usage bars (.form-bar) and sparks (.form-spark)
-   each get their own palette, independent of context (panel vs tooltip —
-   tooltip's bar+spark combo rows reuse the same .item-cpu_usage.form-bar /
-   .form-spark classes, see formatter.py _bar_spark_row). Same colors as the
-   fallback above by default — tune independently here. */
+/* Per-item-type overrides: cpu/mem usage bars (.form-bar) and sparks
+   (.form-spark) each get their own palette — the bar+spark combo rows reuse
+   the same .item-cpu_usage.form-bar / .form-spark classes, see
+   traces._bar_history_row. Same colors as the fallback above by default —
+   tune independently here. */
 .item-cpu_usage.form-bar .bar-good { color: #65ff65; background-color: #65ff65; }
 .item-cpu_usage.form-bar .bar-warn { color: #ffff65; background-color: #ffff65; }
 .item-cpu_usage.form-bar .bar-crit { color: #ff6565; background-color: #ff6565; }
@@ -192,11 +145,6 @@
    cells stay genuinely blank), so nothing to split there. */
 .spark-empty { color: #525252; }
 
-/* Per-item-type overrides: cpu/mem usage bars (.form-bar) and sparks (.form-spark)
-   each get their own palette, independent of context (panel vs tooltip —
-   tooltip's bar+spark combo rows reuse the same .item-cpu_usage.form-bar /
-   .form-spark classes, see formatter.py _bar_spark_row). Same colors as the
-   fallback above by default — tune independently here. */
 .item-cpu_usage.form-spark .bar-good { color: #65ff65; }
 .item-cpu_usage.form-spark .bar-warn { color: #ffff65; }
 .item-cpu_usage.form-spark .bar-crit { color: #ff6565; }
@@ -251,43 +199,3 @@
    can be tuned without affecting label/value alignment elsewhere. "inherit"
    = same size as everything else (today's tested-and-approved default). */
 .item-cpu_usage.form-braille, .item-mem_usage.form-braille { font-size: inherit; }
-
-
-/* ── Cpu/Mem usage column ───────────────────────────────────────────────────────────────── */
-
-/* cpu_usage/mem_usage column (.form-column): single-glyph vertical bar (panel-only, one
-   eighth-block char ▁..█ that grows upward). Same threshold palettes as the
-   sparks above — cpu green/yellow/red, mem the purple ramp. Height is
-   column_panel.height in the TOML (emitted as inline font-size on the glyph
-   span), NOT here. background-color paints the grey "track" behind the fill so
-   the column reads as a filled gauge over an empty column (same grey as
-   .bar-empty): it must sit on the SAME span that carries the font-size (the
-   glyph span), like .bar-empty does — an outer wrapper has no height of its own
-   to paint. */
-.item-cpu_usage.form-column .bar-good { color: #65ff65; }
-.item-cpu_usage.form-column .bar-warn { color: #ffff65; }
-.item-cpu_usage.form-column .bar-crit { color: #ff6565; }
-.item-mem_usage.form-column .bar-good { color: #d9b3ff; }
-.item-mem_usage.form-column .bar-warn { color: #a366ff; }
-.item-mem_usage.form-column .bar-crit { color: #5b1fb3; }
-/* background-color = grey track behind the fill. vertical-align:sub closes
-   the grey line that surfaced AT THE BASELINE: this font's ▁..█ block glyphs
-   ink only up to the baseline and leave the descent empty, which
-   background-color paints instead (grey under the colored fill). sub shrinks
-   and lowers the column below the surrounding text's baseline, so its
-   descent ends up clipped by the (larger) line-box of the values — no more
-   line. Holds as long as the column doesn't exceed the text in height
-   (default column_panel.height = 0, inherits); with a larger fixed height the
-   line can resurface. */
-/*.item-cpu_usage.form-column .bar-good, .item-cpu_usage.form-column .bar-warn, .item-cpu_usage.form-column .bar-crit,
-.item-mem_usage.form-column .bar-good, .item-mem_usage.form-column .bar-warn, .item-mem_usage.form-column .bar-crit { background-color: #525252; vertical-align: sub; letter-spacing: 0px; word-spacing: 0px; }*/
-
-/* negative letter-spacing: widening the column (column_panel.width > 1), the
-   repeated block glyphs showed a thin vertical seam of background between
-   one and the next (the glyph's ink is a hair narrower than its advance). A
-   small negative value closes the seam. Fixed in px (Qt RichText doesn't
-   accept em for letter-spacing): tuned for the real range of the auto column
-   height (~5-8px). word-spacing:0 keeps out the horizontal panel's own
-   spacing (.item-gap). */
-.item-cpu_usage.form-column { background-color: #525252; letter-spacing: -0.5px; word-spacing: 0px; }
-.item-mem_usage.form-column { background-color: #525252; letter-spacing: -0.5px; word-spacing: 0px; }

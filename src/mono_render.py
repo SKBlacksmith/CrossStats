@@ -51,12 +51,8 @@ def _pad(n: int) -> str:
 def _cell_width(cell: Cell) -> int:
     """On-screen monospace footprint of a whole cell: real content plus its
     structural pad_left/pad_right. The padding takes columns in the layout but
-    is kept out of `text`, so it must be added back here for the column math.
-    layout_width, when set, replaces the content's visible width — the cell is
-    drawn at a different font-size and occupies that many full-size columns in
-    pixels regardless of its character count (small-font bar, see Cell)."""
-    content = cell.layout_width if cell.layout_width is not None else _visible_width(cell.text)
-    return cell.pad_left + content + cell.pad_right
+    is kept out of `text`, so it must be added back here for the column math."""
+    return cell.pad_left + _visible_width(cell.text) + cell.pad_right
 
 
 def _span(cell: Cell) -> str:

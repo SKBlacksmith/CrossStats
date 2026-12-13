@@ -2,25 +2,21 @@
 
 A metric declares only what's intrinsic to it and independent of how you draw
 it: what data it needs (`needs`, the hook into the one helper that reads it),
-when the hardware is present (`gate`), on which surfaces it makes sense
-regardless of form (`surfaces` — an IP doesn't belong in the compact panel),
-and WHICH generic forms it supports (`forms` — cpu_usage supports them all
-because it has a history; cpu_temp only the value).
+when the hardware is present (`gate`), and WHICH generic forms it supports
+(`forms` — cpu_usage supports them all because it has a history; cpu_temp only
+the value).
 
 Glyph, label and thresholds are NOT here: they live in external files keyed by
 metric name — glyphs in style/icons.toml (theme), labels in lang/<language>.toml
 (i18n), thresholds in [thresholds]. This is the structure; the rendering (how
 the number is formatted) is in the formatter.
-
-Placement is DERIVED, not declared: an item's actual surfaces are the
-intersection of the form's (FORM_SURFACES) and the metric's.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from forms import Form, Shape, Surface, FORM_SURFACES
+from forms import Form, Shape
 
 # (f, r) -> bool — `f` is the PanelFormatter (accesses f._hw / f._cfg), `r` the Readings.
 GateFn = Callable[..., bool]
@@ -40,10 +36,6 @@ def _g_net(f, r):
     return f._hw.net_device is not None
 _g_disk_io       = lambda f, r: f._hw.disk_io_device is not None
 _g_wifi          = lambda f, r: f._hw.has_wifi
-# The second antenna's row exists only on a radio that has one. The antenna count
-# comes from the driver at startup; one that doesn't report it (0) falls back to
-# the chains the live link actually shows.
-_g_wifi_ant2     = lambda f, r: f._hw.has_wifi and (f._hw.wifi_antennas >= 2 or len(r.wifi_chains) >= 2)
 _g_fan           = lambda f, r: bool(f._hw.fan_paths)
 _g_nvidia        = lambda f, r: f._hw.has_nvidia
 _g_intel_freq    = lambda f, r: f._hw.intel_gpu_freq_path is not None
@@ -80,10 +72,6 @@ class Metric:
     needs: frozenset = frozenset()
     gate: GateFn = _ALWAYS
     forms: frozenset = field(default_factory=lambda: _VALUE)
-    # Surfaces the METRIC admits regardless of form. Default: everywhere. Some
-    # are tooltip-only by nature (an IP, uptime): it's not about the form, it's
-    # content that doesn't fit the compact panel.
-    surfaces: Surface = Surface.ALL
     # Metrics with their OWN skeleton (net_speed/disk_io = adaptive DUO,
     # top_process = TRIPLE_L): the form is intrinsic, not picked from the menu.
     # `forms` is ignored.
@@ -111,7 +99,7 @@ METRICS: dict[str, Metric] = dict([
     # ── disks (multi-instance) ──
     _m("hd_temp",    needs={"hd_temp"},    forms=_VALUE_PAIR),
     _m("disk_usage", needs={"disk_usage"}),                   # GB is intrinsic in the tooltip
-    _m("disk_smart", needs={"disk_smart"}, forms=_PAIR,       surfaces=Surface.TOOLTIP),
+    _m("disk_smart", needs={"disk_smart"}, forms=_PAIR),
 
     # ── gpu ──
     _m("gpu_nvidia_temp",      needs={"gpu_nvidia"}, gate=_g_nvidia),
@@ -135,35 +123,32 @@ METRICS: dict[str, Metric] = dict([
     _m("battery_mouse", needs={"battery_mouse"}, gate=_g_battery_mouse),
     _m("battery_kbd",   needs={"battery_kbd"},   gate=_g_battery_kbd),
 
-    # ── network: speed (adaptive DUO), identity (tooltip-only) and the wifi link ──
+    # ── network: speed (adaptive DUO), identity and the wifi link ──
     _m("net_speed", needs={"net_speed"}, gate=_g_net, intrinsic_shape=Shape.DUO),
     _m("disk_io",   needs={"disk_io"},   gate=_g_disk_io, intrinsic_shape=Shape.DUO),
-    _m("net_device",    needs={"net_info"}, gate=_g_net, surfaces=Surface.TOOLTIP),
-    _m("net_ip",        needs={"net_info"}, gate=_g_net, surfaces=Surface.TOOLTIP),
-    _m("net_device_ip", needs={"net_info"}, gate=_g_net, surfaces=Surface.TOOLTIP),
-    _m("wifi_ssid",        needs={"net_info"}, gate=_g_wifi, surfaces=Surface.TOOLTIP),
+    _m("net_device",    needs={"net_info"}, gate=_g_net),
+    _m("net_ip",        needs={"net_info"}, gate=_g_net),
+    _m("net_device_ip", needs={"net_info"}, gate=_g_net),
+    _m("wifi_ssid",        needs={"net_info"}, gate=_g_wifi),
     _m("wifi_signal",      needs={"net_info", "wifi_link"}, gate=_g_wifi),
-    _m("wifi_ssid_signal", needs={"net_info", "wifi_link"}, gate=_g_wifi, surfaces=Surface.TOOLTIP),
+    _m("wifi_ssid_signal", needs={"net_info", "wifi_link"}, gate=_g_wifi),
     # The live link, per antenna and per direction (rate + MCS/NSS).
-    # Antennas: one row for all of them in the tooltip, one item each in the panel.
-    _m("wifi_ant",         needs={"net_info", "wifi_link"}, gate=_g_wifi, surfaces=Surface.TOOLTIP),
-    _m("wifi_ant1",        needs={"net_info", "wifi_link"}, gate=_g_wifi, surfaces=Surface.PANEL),
-    _m("wifi_ant2",        needs={"net_info", "wifi_link"}, gate=_g_wifi_ant2, surfaces=Surface.PANEL),
+    _m("wifi_ant",         needs={"net_info", "wifi_link"}, gate=_g_wifi),
     _m("wifi_tx",          needs={"net_info", "wifi_link"}, gate=_g_wifi),
     _m("wifi_rx",          needs={"net_info", "wifi_link"}, gate=_g_wifi),
 
-    # ── system (tooltip-only) ──
-    _m("uptime",      needs={"uptime"},     surfaces=Surface.TOOLTIP),
-    _m("load_avg",    needs={"load_avg"},   surfaces=Surface.TOOLTIP),
-    _m("system_info", needs={"system_info"}, surfaces=Surface.TOOLTIP),
-    _m("top_process", needs={"top_process"}, surfaces=Surface.TOOLTIP, intrinsic_shape=Shape.TRIPLE_L),
+    # ── system ──
+    _m("uptime",      needs={"uptime"}),
+    _m("load_avg",    needs={"load_avg"}),
+    _m("system_info", needs={"system_info"}),
+    _m("top_process", needs={"top_process"}, intrinsic_shape=Shape.TRIPLE_L),
 
     # ── misc ──
     _m("system_updates", needs={"system_updates"}, gate=_g_updates),
     _m("server_check",   needs={"server_check"},   gate=_g_server),
     # External IP / geo, from the updater-maintained file (see [wan_info]).
-    _m("wan_ip",  needs={"wan_info"}, gate=_g_wan, surfaces=Surface.TOOLTIP),
-    _m("wan_geo", needs={"wan_info"}, gate=_g_wan, surfaces=Surface.TOOLTIP),
+    _m("wan_ip",  needs={"wan_info"}, gate=_g_wan),
+    _m("wan_geo", needs={"wan_info"}, gate=_g_wan),
 ])
 
 
@@ -177,11 +162,3 @@ def supports(metric: str, form: Form) -> bool:
         return False
     return form in m.forms
 
-
-def item_surfaces(metric: str, form: Form) -> Surface:
-    """The actual surfaces of `metric:form`: the intersection of the form's and
-    the metric's. Surface(0) = a meaningless combination."""
-    m = METRICS[metric]
-    if m.intrinsic_shape is not None:
-        return m.surfaces
-    return FORM_SURFACES[form] & m.surfaces

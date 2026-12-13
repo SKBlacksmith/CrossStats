@@ -5,21 +5,19 @@ directory on tmpfs. The layout is not cosmetic — the applet drives its reads o
 an inotify watch on the HTML directory (a FolderListModel), so that directory
 must churn only when there is something new to show:
 
-    <runtime>/            <- watched: the two HTML files, nothing else
-        panel.html
+    <runtime>/            <- watched: the one HTML file, nothing else
         tooltip.html
         state/            <- not watched: page counter, geometry, lock
-            geom
             geom-desktop
             page
             npages
             page.lock
 
-The state files change on every wheel notch and every panel resize; keeping them
-in a sibling means those writes never wake the watcher. The atomic-write tmp
-files (`panel.tmp`) do land in the watched directory — a rename-over has to stay
-on the same filesystem — but the applet's nameFilters keep them out of its model
-and its debounce collapses the extra notification.
+The state files change on every wheel notch and every widget resize; keeping
+them in a sibling means those writes never wake the watcher. The atomic-write
+tmp file (`tooltip.tmp`) does land in the watched directory — a rename-over has
+to stay on the same filesystem — but the applet's nameFilters keep it out of its
+model and its debounce collapses the extra notification.
 
 Kept stdlib-only and import-cheap: `pagestate` imports it, and that module is on
 the `pirostats page next` path, fired once per mouse-wheel notch.
@@ -36,7 +34,7 @@ def _runtime_dir() -> Path:
 
     The fallback covers the daemon started outside a systemd/PAM session (a bare
     ssh running `probe` or `render`); the applet never gets there, since without
-    a session there is no panel to draw in.
+    a session there is no widget to draw in.
     """
     xdg = os.environ.get("XDG_RUNTIME_DIR")
     if xdg:
@@ -47,20 +45,14 @@ def _runtime_dir() -> Path:
 RUNTIME_DIR = _runtime_dir()
 STATE_DIR = RUNTIME_DIR / "state"
 
-# Read by the applet (cat). The applet builds these paths itself from the same
-# runtime directory, so renaming one means updating its `runtimeDir` users.
-PANEL_FILE = RUNTIME_DIR / "panel.html"
+# Read by the applet (cat). The applet builds this path itself from the same
+# runtime directory, so renaming it means updating its `runtimeDir` users.
 TOOLTIP_FILE = RUNTIME_DIR / "tooltip.html"
 
-# Written by the applet: "<usable_px> <glyph_adv_px> <vertical 0|1> <tooltip_adv_px>".
-GEOM_FILE = STATE_DIR / "geom"
-# Written by the applet only when it sits on the desktop (never from the panel or the
-# pinned popup): "<usable_px> <glyph_adv_px> <fit 0|1>" — the text area's usable
-# width, the real advance of one glyph at the desktop widget's OWN font (it may
-# differ from the panel's tooltip font), and whether fit mode ([display].desktop_fit)
-# holds that width. A separate file because GEOM_FILE also carries the panel's edge
-# and usable width, which the desktop must not overwrite — and two publishers on
-# one file would silently clobber each other. Removed by the applet when the widget
+# Written by the applet only when it sits on the desktop:
+# "<usable_px> <glyph_adv_px> <fit 0|1>" — the text area's usable width, the real
+# advance of one glyph at the desktop widget's OWN font, and whether fit mode
+# ([display].desktop_fit) holds that width. Removed by the applet when the widget
 # goes away; tmpfs clears it at logout. Never cached.
 DESKTOP_GEOM_FILE = STATE_DIR / "geom-desktop"
 # Tooltip page counter, its wrap bound, and the flock that serializes concurrent

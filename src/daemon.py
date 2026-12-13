@@ -16,8 +16,8 @@ from typing import Callable
 import pages
 from pagestate import (PAGE_FILE, NPAGES_FILE, read_page as _read_page,
                        set_page as _set_page, step_page)
-from runtime import DESKTOP_GEOM_FILE, GEOM_FILE, PANEL_FILE, TOOLTIP_FILE, ensure_dirs
-from config import (Config, apply_canonical_width, cache_live_geom, default_config_path,
+from runtime import DESKTOP_GEOM_FILE, TOOLTIP_FILE, ensure_dirs
+from config import (Config, apply_canonical_width, default_config_path,
                     load_config, machine_source_paths, resolve_style)
 from formatter import PanelFormatter
 from notifier import NotifState, check_and_notify
@@ -27,24 +27,20 @@ from sensors import (
     discover_hardware, needs_periph_rescan, read_top_process_page, rescan_peripherals,
 )
 
-# The runtime tree — PANEL_FILE / TOOLTIP_FILE (what the applet cats) and GEOM_FILE
-# (what it publishes) — is runtime.py's; see there for why the two HTML files sit
-# alone in a directory. Writing either one is what drives a repaint: the applet
-# watches that directory, it doesn't poll.
-# One-shot render files (inspection): outside the runtime dir, both because they are
-# human-facing output a user opens by hand and because `pirostats render` must never
-# touch the files a running daemon is writing — nor wake its watcher.
-RENDER_PANEL_FILE   = Path("/tmp/pirostats_render_panel.html")
+# The runtime tree — TOOLTIP_FILE (what the applet cats) and DESKTOP_GEOM_FILE
+# (what it publishes) — is runtime.py's; see there for why the HTML file sits
+# alone in a directory. Writing it is what drives a repaint: the applet watches
+# that directory, it doesn't poll.
+# The one-shot render file (inspection) is outside the runtime dir, both because
+# it is human-facing output a user opens by hand and because `pirostats render`
+# must never touch the file a running daemon is writing — nor wake its watcher.
 RENDER_TOOLTIP_FILE = Path("/tmp/pirostats_render_tooltip.html")
-PLASMA_CFG   = Path.home() / ".config/plasma-org.kde.plasma.desktop-appletsrc"
 # Color-scheme source: which stylesheet to serve (dark vs light) is read from
 # here and watched by mtime, so switching the Global Theme hot-reloads the CSS.
 KDEGLOBALS   = Path.home() / ".config/kdeglobals"
-# GEOM_FILE carries the plasmoid's real text-area width and glyph advance; watched by
-# mtime so the vertical panel re-fits when the panel is resized or the widget font
-# changes (both move those numbers). DESKTOP_GEOM_FILE (the desktop widget's usable
-# width, advance and fit flag — they drive the fit mode and size the graphs page)
-# is watched the same way.
+# DESKTOP_GEOM_FILE carries the widget's real text-area width, glyph advance and
+# fit flag; watched by mtime so a resize or a font change (both move those
+# numbers) re-renders: they drive the fit mode and size the graphs page.
 # PAGE_FILE / NPAGES_FILE (the tooltip page counter and its wrap bound) and the
 # read/set/step helpers live in the stdlib-only `pagestate` module, so the wheel
 # command stays cheap and its read-modify-write is flock-serialized. Imported
@@ -164,9 +160,8 @@ def _strip_html(html: str) -> str:
     (no color: that's a CSS-only concept now, meaningless on a tty). mono_render
     emits one row per <div>, with &nbsp; padding doing the column alignment, so
     a newline at every </div> turns it back into one line per row and
-    &nbsp; -> space keeps the columns lined up on a monospace terminal. (The
-    horizontal panel is a single <span> line, so it just collapses to one
-    line.) Deep-dive pages (processes/connections/…) break rows with <br>
+    &nbsp; -> space keeps the columns lined up on a monospace terminal.
+    Deep-dive pages (processes/connections/…) break rows with <br>
     inside one <div>, so those become newlines too."""
     html = _STYLE_BLOCK_RE.sub("", html)
     html = html.replace("</div>", "</div>\n")
@@ -207,11 +202,10 @@ def _mtime(path: Path) -> float:
         return 0.0
 
 
-def _geom_stamp() -> tuple[float, float]:
-    """Change stamp of the geometry the widgets publish: the panel's GEOM_FILE and
-    the desktop widget's DESKTOP_GEOM_FILE. A tuple, so either one changing (or
-    appearing, or going away) differs from the last stamp."""
-    return _mtime(GEOM_FILE), _mtime(DESKTOP_GEOM_FILE)
+def _geom_stamp() -> float:
+    """Change stamp of the geometry the widget publishes. Any change — a resize,
+    a font change, the widget going away — differs from the last stamp."""
+    return _mtime(DESKTOP_GEOM_FILE)
 
 
 def _write_atomic(path: Path, content: str) -> None:
@@ -261,7 +255,6 @@ def _publish_pages(cfg: Config) -> list:
 
 def _cleanup(signum, frame):
     try:
-        PANEL_FILE.unlink(missing_ok=True)
         TOOLTIP_FILE.unlink(missing_ok=True)
         PAGE_FILE.unlink(missing_ok=True)
         NPAGES_FILE.unlink(missing_ok=True)
@@ -287,7 +280,7 @@ def _warmed_readings(cfg, hw) -> tuple[Readings, DaemonState]:
 
 def run_probe(cfg_path: Path | None) -> None:
     """One-shot hardware probe: hardware discovery + every raw reading, then exits.
-    No panel/tooltip render — that's `render`'s job. The Readings section prints
+    No render — that's `render`'s job. The Readings section prints
     every field of the Readings dataclass, so it's independent of which items the
     active config enables."""
     import dataclasses
@@ -339,21 +332,16 @@ def _tooltip_html_for_render(fobj: PanelFormatter, r: Readings, css: str, page: 
     return _render_page(fobj, r, css, active, 1)
 
 
-def run_render(cfg_path: Path | None, component: str = "both",
-               fmt: str = "text", vertical: bool | None = None,
+def run_render(cfg_path: Path | None, fmt: str = "text",
                page: str | None = None) -> None:
-    """One-shot render of panel and/or tooltip, then exits. `component` picks
-    what (panel/tooltip/both), `fmt` how: 'text' = HTML stripped to stdout
-    (quick terminal read), 'html' = real markup in /tmp/pirostats_render_*
-    files (inspection in a viewer/qml). Production rendering (machine overrides,
-    real colors) — the inspection overlay is a live-widget aid, watched via the
-    config, not this one-shot.
-    `vertical` (True/False) forces the panel orientation (column vs bar),
-    ignoring auto-detection, so both layouts can be inspected on one machine;
-    None = auto-detection, same as the daemon.
-    `page` picks a tooltip deep-dive page to render (any REGISTRY id, even one
-    not in pages.order) instead of the full view; None = full view."""
-    cfg = load_config(cfg_path, vertical=vertical)
+    """One-shot render of the widget view, then exits. `fmt` picks how: 'text' =
+    HTML stripped to stdout (quick terminal read), 'html' = real markup in
+    /tmp/pirostats_render_tooltip.html (inspection in a viewer/qml). Production
+    rendering (machine overrides, real colors) — the inspection overlay is a
+    live-widget aid, watched via the config, not this one-shot.
+    `page` picks a deep-dive page to render (any REGISTRY id, even one not in
+    pages.order) instead of the full view; None = full view."""
+    cfg = load_config(cfg_path)
     hw  = discover_hardware(cfg)
     # A page's per-page sensors (cpu_cores, the graphs GPU/net histories) are
     # gated on the page being in pages.order, so enable the requested page
@@ -374,38 +362,24 @@ def run_render(cfg_path: Path | None, component: str = "both",
         r.top_process_full = read_top_process_page(state) or r.top_process_full
 
     css = _read_css(_css_path_for(_plasma_is_light()), cfg.display.overlay)
-    # A deep-dive page is a tooltip surface: --page implies tooltip-only,
-    # overriding --component (there's no such page on the panel).
-    want_panel   = page is None and component in ("panel", "both")
-    want_tooltip = page is not None or component in ("tooltip", "both")
 
     if fmt == "html":
-        # Extra styling only for these standalone inspection files: a Nerd Font
+        # Extra styling only for this standalone inspection file: a Nerd Font
         # mono so the PUA glyphs (icons) don't turn to tofu, and a dark
-        # background + white text fallback because there's no Plasma panel
+        # background + white text fallback because there's no Plasma widget
         # underneath here and light text would vanish on a white background.
         # In production none of this applies: font and background come from
         # the widget's QML.
         css += (' body { background: #000; color: #fff; }'
-                ' .panel, .tooltip { font-family: "NotoSansM Nerd Font Mono", monospace; }')
+                ' .tooltip { font-family: "NotoSansM Nerd Font Mono", monospace; }')
         print("── HTML written ──────────────────────────────────────────────")
-        if want_panel:
-            RENDER_PANEL_FILE.write_text(fobj.format_panel(r, css=css), encoding="utf-8")
-            print(f"  panel:   {RENDER_PANEL_FILE}")
-        if want_tooltip:
-            RENDER_TOOLTIP_FILE.write_text(_tooltip_html_for_render(fobj, r, css, page), encoding="utf-8")
-            print(f"  tooltip: {RENDER_TOOLTIP_FILE}")
+        RENDER_TOOLTIP_FILE.write_text(_tooltip_html_for_render(fobj, r, css, page), encoding="utf-8")
+        print(f"  tooltip: {RENDER_TOOLTIP_FILE}")
         return
 
-    if want_panel:
-        print("── Panel output ────────────────────────────────────────────")
-        print(_strip_html(fobj.format_panel(r, css=css)))
-        if want_tooltip:
-            print()
-    if want_tooltip:
-        label = page if page else "full"
-        print(f"── Tooltip output ({label}) ──────────────────────────────────")
-        print(_strip_html(_tooltip_html_for_render(fobj, r, css, page)))
+    label = page if page else "full"
+    print(f"── Tooltip output ({label}) ──────────────────────────────────")
+    print(_strip_html(_tooltip_html_for_render(fobj, r, css, page)))
 
 
 TIMING_THRESHOLD_MS = 0.5   # items below this are folded into "other negligible"
@@ -504,11 +478,10 @@ def run_profile(cfg_path: Path | None) -> None:
 
     runs = (("cold", "Cold poll (empty cache)"), ("warm", "Warm poll (valid cache)"))
     summary: dict[str, dict[str, float]] = {}
-    last_r = last_panel = last_tooltip = None
+    last_r = last_tooltip = None
 
     for key, label in runs:
         sensor_t: dict[str, float] = {}
-        panel_t:  dict[str, float] = {}
         tooltip_t: dict[str, float] = {}
 
         t = time.perf_counter()
@@ -517,21 +490,16 @@ def run_profile(cfg_path: Path | None) -> None:
         apply_canonical_width(cfg, fmt.canonical_width(r))
 
         t = time.perf_counter()
-        panel = fmt.format_panel(r, timings=panel_t)
-        panel_ms = (time.perf_counter() - t) * 1000
-
-        t = time.perf_counter()
         tooltip = fmt.format_tooltip(r, timings=tooltip_t)
         tooltip_ms = (time.perf_counter() - t) * 1000
 
-        summary[key] = {"collect": collect_ms, "panel": panel_ms, "tooltip": tooltip_ms}
-        last_r, last_panel, last_tooltip = r, panel, tooltip
+        summary[key] = {"collect": collect_ms, "tooltip": tooltip_ms}
+        last_r, last_tooltip = r, tooltip
 
         print("═" * 70)
         print(f"  {label.upper()}")
         print("═" * 70)
         _print_timings("collect() by section", sensor_t, collect_ms)
-        _print_timings("format_panel() by item", panel_t, panel_ms)
         _print_timings("format_tooltip() by item", tooltip_t, tooltip_ms)
 
     # ── Deep-dive tooltip pages (mouse-wheel): built only while that page is
@@ -565,7 +533,7 @@ def run_profile(cfg_path: Path | None) -> None:
 
     t = time.perf_counter()
     _mtime(watch_path)
-    _mtime(PLASMA_CFG)
+    _geom_stamp()
     overhead["mtime checks"] = (time.perf_counter() - t) * 1000
 
     t = time.perf_counter()
@@ -578,9 +546,8 @@ def run_profile(cfg_path: Path | None) -> None:
 
     try:
         t = time.perf_counter()
-        _write_atomic(PROFILE_OUT_FILE, last_panel)
         _write_atomic(PROFILE_TOOLTIP_FILE, last_tooltip)
-        overhead["write_atomic x2"] = (time.perf_counter() - t) * 1000
+        overhead["write_atomic"] = (time.perf_counter() - t) * 1000
     finally:
         PROFILE_OUT_FILE.unlink(missing_ok=True)
         PROFILE_TOOLTIP_FILE.unlink(missing_ok=True)
@@ -603,7 +570,6 @@ def run_profile(cfg_path: Path | None) -> None:
         ("discover_hardware()", discovery_ms, None),
         ("PanelFormatter()", formatter_init_ms, None),
         ("collect()", summary["cold"]["collect"], summary["warm"]["collect"]),
-        ("format_panel()", summary["cold"]["panel"], summary["warm"]["panel"]),
         ("format_tooltip()", summary["cold"]["tooltip"], summary["warm"]["tooltip"]),
         ("loop overhead", overhead_ms, None),
     ]
@@ -613,8 +579,7 @@ def run_profile(cfg_path: Path | None) -> None:
         else:
             saved = cold - warm
             print(f"  {name:<24}{cold:>10.2f}ms{warm:>10.2f}ms{saved:>12.2f}ms")
-    steady_state = summary["warm"]["collect"] + summary["warm"]["panel"] + \
-        summary["warm"]["tooltip"] + overhead_ms
+    steady_state = summary["warm"]["collect"] + summary["warm"]["tooltip"] + overhead_ms
     print(f"  {'steady-state loop total':<24}{steady_state:>22.2f}ms")
     print()
 
@@ -643,7 +608,6 @@ def run_daemon(cfg_path: Path | None) -> None:
     boot_t0 = time.monotonic()   # reference for all [boot] timings, incl. discover
 
     ensure_dirs()
-    PANEL_FILE.unlink(missing_ok=True)
     TOOLTIP_FILE.unlink(missing_ok=True)
     _set_page(0)   # a fresh daemon always starts on the full view
 
@@ -661,7 +625,6 @@ def run_daemon(cfg_path: Path | None) -> None:
     machine_paths = machine_source_paths(cfg_path)
     cfg_mtime   = _mtime(watch_path)
     machine_mtimes = [_mtime(p) for p in machine_paths]
-    plasma_mtime = _mtime(PLASMA_CFG)
     geom_mtime = _geom_stamp()
     kdeglobals_mtime = _mtime(KDEGLOBALS)
 
@@ -680,22 +643,15 @@ def run_daemon(cfg_path: Path | None) -> None:
 
     boot_pending = dict(BOOT_WATCH)
 
-    # First paint: write immediately with only the fast sensors, so the panel
+    # First paint: write immediately with only the fast sensors, so the widget
     # isn't blank for the ~1-2s the first cache-cold read of the slow sensors
     # (ATA SMART ioctl, Bolt HID, nvidia-smi, /proc scan) would otherwise block.
     # They fill in on the first normal poll below.
     r = collect(state, hw, cfg, skip_slow=True)
     apply_canonical_width(cfg, fmt.canonical_width(r))
-    _write_atomic(PANEL_FILE,     fmt.format_panel(r, css=css))
     _write_atomic(TOOLTIP_FILE, _render_tooltip(fmt, r, css, active))
     print(f"[boot] first paint at +{(time.monotonic() - boot_t0) * 1000:.0f}ms", flush=True)
     _log_boot_ready(r, boot_pending, boot_t0)   # fast sensors: timed to the first paint
-
-    # Seed the geometry cache now if a live geom is already present (a plain
-    # daemon restart doesn't wipe /tmp, so the geom-change watch below would
-    # never fire and never persist it). This is what makes the NEXT cold boot
-    # (tmpfs wiped) start already width-fitted. No-op when there's no live geom.
-    cache_live_geom()
 
     while True:
         start = time.monotonic()
@@ -716,32 +672,18 @@ def run_daemon(cfg_path: Path | None) -> None:
                 fmt = PanelFormatter(new_cfg, new_hw)
                 cfg, hw = new_cfg, new_hw
                 active = _publish_pages(cfg)   # pages.order may have changed
-                plasma_mtime = _mtime(PLASMA_CFG)
                 geom_mtime = _geom_stamp()
             except Exception as e:
                 print(f"[reload] config reload failed, keeping previous: {e}", flush=True)
 
-        # Reload config + rebuild the formatter when the KDE panel is
-        # moved/resized: moving it to another edge can flip the orientation,
-        # which changes BOTH the formatter's root class/render path AND the item
-        # set ([panel_horizontal] vs [panel_vertical]). The item set lives in
-        # cfg.panel, resolved by load_config from the orientation — so
-        # rebuilding the formatter alone would flip the layout but keep the
-        # previous orientation's items.
-        # The plasmoid's geometry file is watched alongside appletsrc: the panel's
-        # usable width and glyph advance drive the vertical bar's auto-fit, so a
-        # resize or a widget-font change (which rewrite that file) must re-run
-        # load_config too.
+        # Re-render when the widget publishes a new geometry: its usable width,
+        # glyph advance and fit flag drive the fit mode and size the graphs page,
+        # so a resize or a widget-font change must re-run load_config (which
+        # reads them) and rebuild the formatter.
         # Guarded like the config reload above: a transient read must not crash.
-        new_plasma_mtime = _mtime(PLASMA_CFG)
         new_geom_mtime = _geom_stamp()
-        if new_plasma_mtime != plasma_mtime or new_geom_mtime != geom_mtime:
-            plasma_mtime = new_plasma_mtime
+        if new_geom_mtime != geom_mtime:
             geom_mtime = new_geom_mtime
-            # The plasmoid just (re)published its geometry: persist it so the next
-            # cold start (tmpfs GEOM_FILE wiped) seeds a width-fitted first paint
-            # from it instead of the unfitted defaults (see config.GEOM_CACHE).
-            cache_live_geom()
             try:
                 cfg = load_config(cfg_path)
                 cfg_mtime, machine_mtimes = _mtime(watch_path), [_mtime(p) for p in machine_paths]
@@ -803,8 +745,8 @@ def run_daemon(cfg_path: Path | None) -> None:
         notif = check_and_notify(r, cfg, notif, hw)
 
         # Keep the top-processes page responsive: while it's the active page,
-        # resample every poll off its own prev-state instead of the panel's
-        # 15s-TTL cache, so it refreshes each poll instead of every ~15s.
+        # resample every poll off its own prev-state instead of the 15s-TTL
+        # cache, so it refreshes each poll instead of every ~15s.
         if active[_read_page() % len(active)].render == "top_process":
             r.top_process_full = read_top_process_page(state) or r.top_process_full
 
@@ -812,7 +754,6 @@ def run_daemon(cfg_path: Path | None) -> None:
         # this process's life, or once every watched sensor has reported once.
         _log_boot_ready(r, boot_pending, boot_t0)
 
-        _write_atomic(PANEL_FILE,     fmt.format_panel(r, css=css))
         _write_atomic(TOOLTIP_FILE, _render_tooltip(fmt, r, css, active))
         last_page = _read_page()
 
@@ -830,39 +771,24 @@ def run_daemon(cfg_path: Path | None) -> None:
                 last_page = page
                 # Freshen the top-processes list on switch too, so the instant
                 # re-render already shows the full fixed-size table instead of the
-                # previous poll's stale panel list (which would resize a beat later).
+                # previous poll's stale list (which would resize a beat later).
                 if active[page % len(active)].render == "top_process":
                     r.top_process_full = read_top_process_page(state) or r.top_process_full
                 _write_atomic(TOOLTIP_FILE, _render_tooltip(fmt, r, css, active))
 
 
 def run_list_items() -> None:
-    """List `metric[:form]` tokens with where they can go (panel/tooltip), then
-    exits. Placement is DERIVED (item_surfaces): the intersection of the
-    form's surfaces and the metric's — the panel accepts the visuals and
-    "glyph label: val", the tooltip also the wide forms (combo, pairs, strings)."""
-    from metrics import METRICS, item_surfaces
-    from forms import Form, Surface
+    """List the metrics and the forms each supports, then exits. A token is
+    `metric` (the `value` form) or `metric:form`."""
+    from metrics import METRICS
 
-    def where(metric: str, form) -> str:
-        s = item_surfaces(metric, form)
-        panel, tip = bool(s & Surface.PANEL), bool(s & Surface.TOOLTIP)
-        return ("panel + tooltip" if panel and tip else
-                "panel only" if panel else "tooltip only" if tip else "-")
-
-    rows: list[tuple[str, str]] = []
-    for metric, m in METRICS.items():
-        if m.intrinsic_shape is not None:
-            rows.append((metric, where(metric, None)))
-        else:
-            for form in m.forms:
-                token = metric if form is Form.VALUE else f"{metric}:{form.value}"
-                rows.append((token, where(metric, form)))
-    width = max(len(t) for t, _ in rows)
-    print("Available items (metric[:form] → where it can go):\n")
-    # Order: first by placement (a→z), then by token (a→z).
-    for token, w in sorted(rows, key=lambda tw: (tw[1], tw[0])):
-        print(f"  {token:<{width}}  {w}")
+    rows = [(metric, "own layout" if m.intrinsic_shape is not None else
+             "|".join(sorted(f.value for f in m.forms)))
+            for metric, m in METRICS.items()]
+    width = max(len(name) for name, _ in rows)
+    print("Available items: `metric` (= value) or `metric:form`\n")
+    for name, forms in sorted(rows):
+        print(f"  {name:<{width}}  {forms}")
 
 
 def run_page(step: str) -> None:
@@ -900,23 +826,18 @@ def main() -> None:
                         help="Path to the TOML (default: ~/.config/pirostats/config.toml, else the shipped config)")
 
     # No --overlay flag anywhere: the inspection overlay is a config key
-    # ([display] overlay, hot-reloaded), watched on the live panel/tooltip.
+    # ([display] overlay, hot-reloaded), watched on the live widget.
     sub.add_parser("daemon", parents=[common],
                    help="Production loop: renders continuously and writes the files the widget reads")
 
     p_render = sub.add_parser("render", parents=[common],
-                              help="One-shot render of panel/tooltip, then exits")
-    p_render.add_argument("--component", choices=("panel", "tooltip", "both"), default="both",
-                          help="What to render (default: both)")
+                              help="One-shot render of the widget view, then exits")
     p_render.add_argument("--format", choices=("text", "html"), default="text", dest="fmt",
-                          help="text = stripped to stdout; html = /tmp/pirostats_render_* files (default: text)")
-    p_render.add_argument("--layout", choices=("auto", "horizontal", "vertical"), default="auto",
-                          help="Forces the panel orientation (horizontal = column, "
-                               "vertical = inline bar); auto = detection like the daemon (default)")
+                          help="text = stripped to stdout; html = /tmp/pirostats_render_tooltip.html (default: text)")
     p_render.add_argument("--page", choices=("full", *pages.REGISTRY), default=None,
-                          help="Render a tooltip deep-dive page (any page, even one not in "
-                               "pages.order) instead of the full view; implies --component tooltip. "
-                               "Image pages (graphs) show only their legends in text format")
+                          help="Render a deep-dive page (any page, even one not in pages.order) "
+                               "instead of the full view. Image pages (graphs) show only their "
+                               "legends in text format")
 
     sub.add_parser("probe", parents=[common],
                    help="One-shot: probe the hardware and print the raw readings (no render)")
@@ -942,8 +863,7 @@ def main() -> None:
     if args.command == "daemon":
         run_daemon(args.config)
     elif args.command == "render":
-        vertical = {"horizontal": False, "vertical": True}.get(args.layout)
-        run_render(args.config, args.component, args.fmt, vertical, args.page)
+        run_render(args.config, args.fmt, args.page)
     elif args.command == "probe":
         run_probe(args.config)
     elif args.command == "profiling":

@@ -14,22 +14,6 @@
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
 
-.panel-v { word-spacing: 0px; letter-spacing: 0px; }
-.panel-h { word-spacing: 0px; letter-spacing: 0px; }
-
-.panel .label { color: #2a2e32; }
-/* .panel .val { font-weight: bold; } */
-.panel .aux { color: #232629; }
-
-.panel .active      { color: #232629; }
-.panel .deactive    { color: #c0392b; }
-
-.panel-v .separator-rule-small { font-size: 4px; }
-.panel-v .separator-rule-big { font-size: 8px; }
-
-.panel-h .item-gap { letter-spacing: 2px; }
-.panel-h .separator-rule-small { letter-spacing: 8px; }
-.panel-h .separator-rule-big { letter-spacing: 18px; }
 
 
 /* ── Tooltip ──────────────────────────────────────────────────────────────── */
@@ -130,16 +114,3 @@
 .grad-mem-7 { color: #d9600f; }
 
 .item-cpu_usage.form-braille, .item-mem_usage.form-braille { font-size: inherit; }
-
-
-/* ── Cpu/Mem usage column ───────────────────────────────────────────────────────────────── */
-
-.item-cpu_usage.form-column .bar-good { color: #27ae60; }
-.item-cpu_usage.form-column .bar-warn { color: #d68910; }
-.item-cpu_usage.form-column .bar-crit { color: #e74c3c; }
-.item-mem_usage.form-column .bar-good { color: #8e44ad; }
-.item-mem_usage.form-column .bar-warn { color: #7d3c98; }
-.item-mem_usage.form-column .bar-crit { color: #5b1fb3; }
-
-.item-cpu_usage.form-column { background-color: #c4c8cc; letter-spacing: -0.5px; word-spacing: 0px; }
-.item-mem_usage.form-column { background-color: #c4c8cc; letter-spacing: -0.5px; word-spacing: 0px; }

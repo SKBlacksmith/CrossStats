@@ -16,7 +16,7 @@ render_model.group_rows_into_blocks / formatter.py callers):
 Usage:
   systemctl --user stop pirostats   # daemon would overwrite the file otherwise
   python3 tools/manual_tooltip_preview.py
-  # hover the panel icon to inspect, edit style/style-dark.css, re-run
+  # watch the widget to inspect, edit style/style-dark.css, re-run
   systemctl --user start pirostats  # when done
 """
 import sys

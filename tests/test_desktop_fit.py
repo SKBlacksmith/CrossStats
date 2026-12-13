@@ -1,7 +1,6 @@
-"""Desktop geometry and fit: the desktop widget publishes usable/advance/fit in
-DESKTOP_GEOM_FILE; the daemon prefers its advance for the graphs page and, in fit
-mode, renders the pages to the published width. The panel's geom file (GEOM_FILE)
-is untouched by all of this — a desktop-only setup must not need one."""
+"""Desktop geometry and fit: the widget publishes usable/advance/fit in
+DESKTOP_GEOM_FILE; the daemon sizes the graphs page from its advance and, in fit
+mode, renders the pages to the published width."""
 
 import pytest
 
@@ -28,11 +27,6 @@ def _publish(monkeypatch, tmp_path, text):
     f = tmp_path / "geom-desktop"
     f.write_text(text)
     monkeypatch.setattr(config, "DESKTOP_GEOM_FILE", f)
-
-
-def _panel(monkeypatch, tooltip_adv):
-    monkeypatch.setattr(config, "detect_panel_geometry",
-                        lambda: config.PanelGeometry(tooltip_adv=tooltip_adv))
 
 
 # ── Reading DESKTOP_GEOM_FILE ────────────────────────────────────────────────
@@ -117,7 +111,6 @@ def test_sub_column_width_is_a_no_op():
 def test_fit_overrides_canonical_and_sizes_graphs_from_the_desktop_advance(
         monkeypatch, tmp_path):
     _publish(monkeypatch, tmp_path, "960 8.0 1\n")
-    _panel(monkeypatch, 11.0)
     cfg = _Cfg()
     apply_canonical_width(cfg, 78)
     assert cfg.display.tooltip_width == 120
@@ -127,31 +120,17 @@ def test_fit_overrides_canonical_and_sizes_graphs_from_the_desktop_advance(
 def test_without_fit_canonical_stands_and_desktop_advance_sizes_the_graphs(
         monkeypatch, tmp_path):
     _publish(monkeypatch, tmp_path, "960 8.0 0\n")
-    _panel(monkeypatch, 11.0)
     cfg = _Cfg()
     apply_canonical_width(cfg, 78)
     assert cfg.display.tooltip_width == 78
     assert cfg.pages.graph_width == round(78 * 8.0)   # the widget's own advance
 
 
-def test_no_desktop_widget_falls_back_to_the_panel_advance(monkeypatch):
-    _panel(monkeypatch, 11.0)
-    cfg = _Cfg()
-    apply_canonical_width(cfg, 78)
-    assert cfg.display.tooltip_width == 78
-    assert cfg.pages.graph_width == round(78 * 11.0)
-
-
-def test_a_broken_desktop_file_falls_back_to_the_panel(monkeypatch, tmp_path):
-    _publish(monkeypatch, tmp_path, "garbage")
-    _panel(monkeypatch, 11.0)
-    cfg = _Cfg()
-    apply_canonical_width(cfg, TOOLTIP_WIDTH_FLOOR)
-    assert cfg.pages.graph_width == round(TOOLTIP_WIDTH_FLOOR * 11.0)
-
-
-def test_nothing_published_keeps_the_default_graph_width(monkeypatch):
-    _panel(monkeypatch, None)
+def test_no_desktop_geometry_keeps_the_default_graph_width(monkeypatch):
+    # No widget up (or a broken file): nothing publishes an advance, so the
+    # graphs page keeps its own default instead of guessing one.
+    monkeypatch.setattr(config, "_read_desktop_geom", lambda: None)
     cfg = _Cfg(graph=315)
     apply_canonical_width(cfg, 78)
+    assert cfg.display.tooltip_width == 78
     assert cfg.pages.graph_width == 315

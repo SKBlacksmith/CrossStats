@@ -9,7 +9,7 @@
 # to a surface, a page or a form, and lives in its own section below.
 
 [display]
-poll_interval    = 1.5 # rewrite of both panel and tooltip HTML
+poll_interval    = 1.5 # rewrite of the widget HTML
 history_interval = 1.5 # sampling of the history buffer shared by spark, braille and the graphs page
 
 # Dev aid: per-cell diagnostic backgrounds (style-overlay.css) to spot layout
@@ -17,43 +17,19 @@ history_interval = 1.5 # sampling of the history buffer shared by spark, braille
 overlay          = false
 
 
-# ── Panel ─────────────────────────────────────────────────────────────────────
-# A surface is an ordered list of typed sections, each with an ordered list of
-# item names. Listing an item enables it; list order = render order. An item
-# shows only if listed AND its hardware is present, so lists can be generous. A
-# section with no visible item collapses entirely.
+# ── Widget sections ───────────────────────────────────────────────────────────
+# A surface is an ordered list of typed sections, each with a per-section title
+# and an ordered list of item names. Listing an item enables it; list order =
+# render order. An item shows only if listed AND its hardware is present, so
+# lists can be generous. A section with no visible item collapses entirely,
+# title included.
 #
 # Item names: `pirostats list-items`. Glyph in style/icons.toml, label in
 # lang/<language>.toml, threshold in [thresholds]. Machine blocks override per
 # section via items / items_add / items_remove (+ order_add).
-
-[panel]
-order  = ["cpumem", "thermal", "batteries"]
-glyphs = true   # show the label glyph next to each value
-
-# :bar adapts to orientation by itself (column in horizontal, side bar in
-# vertical), so cpumem stays one section. Column height in [column_panel].
-[panel.cpumem]
-items = ["cpu_usage", "cpu_usage:bar", "separator_small", "mem_usage", "mem_usage:bar", "separator_small"]
-
-[panel.thermal]
-items = ["cpu_temp"]
-
-[panel.batteries]
-items = ["battery_sys"]
-
-# Per-orientation override (content and options, not form; same grammar as
-# machine blocks). Horizontal panel space is tight: no glyphs, no battery.
-[panel_horizontal]
-glyphs = false
-
-[panel_horizontal.batteries]
-items_remove = ["battery_sys"]
-
-
-# ── Tooltip ───────────────────────────────────────────────────────────────────
-# Same grammar as [panel] above, plus a per-section title. The width is derived,
-# never configured: every page sizes to the main page's canonical (max) width.
+#
+# The width is derived, never configured: every page sizes to the main page's
+# canonical (max) width.
 
 [tooltip]
 order = ["cpumem", "drives", "gpu", "thermal", "batteries", "io", "system"]
@@ -105,22 +81,13 @@ graph_history_length = 60
 
 # ── Forms ─────────────────────────────────────────────────────────────────────
 # Size knobs of the :bar / :spark / :braille forms, per surface. Whether a form
-# renders at all is decided by the item lists above, never here. The vertical
-# PANEL's bar, spark and braille widths are auto-fitted to the live panel
-# geometry, so only the hand-tuned ones appear below.
-
-[bar_panel]
-# height = strip thickness in px (font-size of the █/░ glyphs; Qt ignores CSS
-# height) — the only bar knob meant to be hand-tuned. Width is auto-fitted.
-height     = 3   # px; 0 = inherit the plasmoid's font
+# renders at all is decided by the item lists above, never here.
 
 [bar_tooltip]
 width      = 10
-
-[column_panel]
-# :bar in the horizontal panel renders as a vertical column.
-# width = thickness in glyphs; height is auto-fitted to the digit height.
-width = 1
+# height = strip thickness in px (font-size of the █/░ glyphs; Qt ignores CSS
+# height); 0 = inherit the widget's font.
+# height   = 0
 
 # Spark and braille read the same history buffer (cadence:
 # display.history_interval) with independent widths, in characters. Spark is
@@ -152,7 +119,7 @@ mem_braille_length = 10
 # The usage bands split on what the percentage counts, not on the fact that it is
 # one. A rate (cpu_usage, gpu_*_usage, top_process_cpu) is healthy at full scale —
 # a CPU pinned while compiling is doing its job and nothing runs out — so its mid
-# band sits high, or the panel goes amber every time the machine works. Occupancy
+# band sits high, or the widget goes amber every time the machine works. Occupancy
 # of something finite (mem_usage, gpu_nvidia_mem_usage, disk_usage) fails at full
 # scale (OOM, VRAM spilling to host memory, ENOSPC) and what the colour tracks is
 # the headroom left, so its mid band starts lower.

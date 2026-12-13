@@ -40,11 +40,9 @@ text, so a widget wider than its text showed rules longer than the columns.)
 └─ everything left-aligned, fills what's needed
 ```
 
-Same single-cell shape: the inline bars (`*_bar`) and the single-glyph vertical
-column (`*_column` — an eighth-block char `▁..█` that grows upward, for the
-horizontal panel; height in `[column_panel]`, background/palette in
-`style-dark.css`). Which of the two goes in the panel is decided by orientation, via
-the `[panel_horizontal]`/`[panel_vertical]` overrides (see README).
+Same single-cell shape: the inline bars (`*:bar`) and the history sparks
+(`*:spark`, `*:braille`). Size knobs in `[bar_tooltip]`/`[spark_tooltip]`/
+`[braille_tooltip]`, palette in `style-dark.css`.
 
 ### 2 cells — `rightval` (label + value, the most common case)
 

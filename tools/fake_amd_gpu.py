@@ -14,8 +14,7 @@ one, so a render showing junction's or mem's value means the preference in
 _amd_hwmon_paths broke.
 
 Usage:
-  python3 tools/fake_amd_gpu.py                    # tooltip, stripped to text
-  python3 tools/fake_amd_gpu.py --component panel  # the panel row instead
+  python3 tools/fake_amd_gpu.py                    # the view, stripped to text
   python3 tools/fake_amd_gpu.py --page graphs      # a deep-dive page
   python3 tools/fake_amd_gpu.py --only-amd         # hide this machine's own GPU
   python3 tools/fake_amd_gpu.py --daemon           # live on the widget:
@@ -75,7 +74,6 @@ def build_tree(root: Path) -> Path:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Render PiroStats with a fake AMD GPU")
-    ap.add_argument("--component", choices=("panel", "tooltip", "both"), default="tooltip")
     ap.add_argument("--page", help="a tooltip deep-dive page (processes, graphs, …)")
     ap.add_argument("--only-amd", action="store_true",
                     help="also hide this machine's real GPU, so AMD is the one the "
@@ -104,7 +102,7 @@ def main() -> None:
         if args.daemon:
             daemon.run_daemon(cfg_path)
         else:
-            daemon.run_render(cfg_path, component=args.component, fmt="text", page=args.page)
+            daemon.run_render(cfg_path, fmt="text", page=args.page)
 
 
 if __name__ == "__main__":

@@ -2,20 +2,20 @@
 """Inject a fixed, disguised set of readings into the live widget so the README
 screenshots show realistic-but-fake data (no real IP/SSID/disk/host).
 
-The widget is watcher-driven: it reads <runtime>/{panel,tooltip}.html and shows
-whatever is there. This renders the full panel + main tooltip page (with pager)
-from a demo Readings — the same sanitized fixture the golden test uses — and
-writes them into the runtime dir, so a pinned/hovered tooltip shows the fake data.
+The widget is watcher-driven: it reads <runtime>/tooltip.html and shows whatever
+is there. This renders the main page (with pager) from a demo Readings — the same
+sanitized fixture the golden test uses — and writes it into the runtime dir, so
+the widget shows the fake data.
 
 Usage:
     systemctl --user stop pirostats     # else it overwrites these every poll
     python3 tools/demo_shot.py          # add --light for a light desktop
-    # middle-click the widget to pin the tooltip, take the screenshot
+    # the widget repaints from the file, take the screenshot
     systemctl --user start pirostats    # restore live data when done
 
-Only the tooltip's main page carries the sensitive fields (IP/SSID/disk), so this
-is what you need for the main-page shot; the other pages/panel run fine on real
-data once the daemon is back.
+Only the main page carries the sensitive fields (IP/SSID/disk), so this is what
+you need for the main-page shot; the other pages run fine on real data once the
+daemon is back.
 """
 import argparse
 import sys
@@ -27,7 +27,7 @@ from config import apply_canonical_width, load_config, resolve_style
 from daemon import _publish_pages, _read_css, _render_tooltip
 from formatter import PanelFormatter
 from pagestate import set_page
-from runtime import PANEL_FILE, TOOLTIP_FILE, ensure_dirs
+from runtime import TOOLTIP_FILE, ensure_dirs
 from sensors import BatteryPeriph, BatterySys, DiskUsage, HardwareInfo, Readings
 
 
@@ -89,10 +89,9 @@ def main() -> None:
     active = _publish_pages(cfg)   # writes npages so the pager dots match
     set_page(0)                    # main page
 
-    PANEL_FILE.write_text(fmt.format_panel(r, css=css), encoding="utf-8")
     TOOLTIP_FILE.write_text(_render_tooltip(fmt, r, css, active), encoding="utf-8")
-    print(f"wrote demo panel + tooltip to {PANEL_FILE.parent}")
-    print("pin the widget (middle-click) and screenshot; `systemctl --user start pirostats` to restore.")
+    print(f"wrote demo tooltip to {TOOLTIP_FILE.parent}")
+    print("screenshot the widget; `systemctl --user start pirostats` to restore.")
 
 
 if __name__ == "__main__":

@@ -36,17 +36,12 @@ def test_val_cell_with_class_appends_it():
 
 # ── _fmt_perc ────────────────────────────────────────────────────────────────
 
-def test_fmt_perc_panel_caps_at_100_without_percent_sign():
-    assert _fmt_perc(100, tooltip=False) == "100"
+def test_fmt_perc_keeps_the_percent_sign_at_100():
+    assert _fmt_perc(100) == "100%"
 
 
-def test_fmt_perc_tooltip_always_has_percent_sign():
-    assert _fmt_perc(100, tooltip=True) == "100%"
-
-
-def test_fmt_perc_below_100_has_percent_sign_either_way():
-    assert _fmt_perc(42, tooltip=False) == "42%"
-    assert _fmt_perc(42, tooltip=True) == "42%"
+def test_fmt_perc_below_100_has_percent_sign():
+    assert _fmt_perc(42) == "42%"
 
 
 # ── _net_fmt ─────────────────────────────────────────────────────────────────
@@ -98,15 +93,15 @@ def test_middle_ellipsis_bounds_ssid_to_max():
 def test_net_device_ip_truncates_long_interface():
     fmt = PanelFormatter(Config(), _bare_hw())
     r = Readings(net_device="br-1a2b3c4d5e6f7g", ip_address="10.0.0.1")
-    text = fmt._net_device_ip(r, tooltip=True)[0][1].text
+    text = fmt._net_device_ip(r)[0][1].text
     capped = PanelFormatter._middle_ellipsis("br-1a2b3c4d5e6f7g", PanelFormatter._NETDEV_MAX)
     assert capped in text and "…" in capped
 
 
 def test_string_row_caps_net_device_leaves_ip_raw():
     fmt = PanelFormatter(Config(), _bare_hw())
-    assert "…" in fmt._string_row("net_device", "br-1a2b3c4d5e6f7g", tooltip=True)[0][1].text
-    assert fmt._string_row("ip_address", "255.255.255.255", tooltip=True)[0][1].text == "255.255.255.255"
+    assert "…" in fmt._string_row("net_device", "br-1a2b3c4d5e6f7g")[0][1].text
+    assert fmt._string_row("ip_address", "255.255.255.255")[0][1].text == "255.255.255.255"
 
 
 def _canonical_guard_cfg():
@@ -124,7 +119,7 @@ def test_canonical_width_exceeds_short_content():
                                                           cpu_temp_path="/x", cpu_count=8))
     r = Readings(net_device="wlan0", ip_address="10.0.0.1", wifi_ssid="Home", wifi_signal=50,
                  load_avg=(0.1, 0.2, 0.3), uptime=60, cpu_freq=800, cpu_temp=40)
-    actual = global_width_of(group_rows_into_blocks(fmt._build_entries(r, tooltip=True)), 0)
+    actual = global_width_of(group_rows_into_blocks(fmt._build_entries(r)), 0)
     assert fmt.canonical_width(r) > actual   # maxes IPv4/load/uptime/freq/temp → wider than idle content
 
 
@@ -181,14 +176,13 @@ def _tooltip_tokens():
     """Every metric[:form] token eligible for the tooltip surface — the same
     enumeration `pirostats list-items` uses. So the guard below auto-covers any
     item added later, no hand-maintained list."""
-    from metrics import METRICS, item_surfaces
-    from forms import Form, Surface as FormSurface
+    from metrics import METRICS
+    from forms import Form
     toks = []
     for metric, m in METRICS.items():
         forms = [None] if m.intrinsic_shape is not None else list(m.forms)
         for form in forms:
-            if item_surfaces(metric, form) & FormSurface.TOOLTIP:
-                toks.append(metric if form in (None, Form.VALUE) else f"{metric}:{form.value}")
+            toks.append(metric if form in (None, Form.VALUE) else f"{metric}:{form.value}")
     return toks
 
 
@@ -206,7 +200,7 @@ def test_canonical_width_covers_every_tooltip_item_guard():
         cfg.pages.order = []                     # no fixed processes-page fold
         cfg.tooltip = Surface(sections=[Section(key="s", title="S", items=[token])])
         fmt = PanelFormatter(cfg, hw)
-        wide = global_width_of(group_rows_into_blocks(fmt._build_entries(hi, tooltip=True)), 0)
+        wide = global_width_of(group_rows_into_blocks(fmt._build_entries(hi)), 0)
         if wide == 0:
             continue                                       # item renders nothing with this fixture — skip
         canon = fmt.canonical_width(lo)
@@ -239,7 +233,7 @@ def _fmt():
 
 def test_std_never_attaches_bar_or_history_for_cpu_usage():
     fmt = _fmt()
-    rows = fmt._render_item("cpu_usage", Readings(cpu_usage=73), tooltip=True)
+    rows = fmt._render_item("cpu_usage", Readings(cpu_usage=73))
     assert len(rows) == 1
     assert len(rows[0]) == 2  # plain [label, val], never a spanning bar/hist row
 
@@ -247,18 +241,18 @@ def test_std_never_attaches_bar_or_history_for_cpu_usage():
 def test_bar_html_for_empty_when_value_missing():
     fmt = _fmt()
     fmt._cfg.bar_tooltip.width = 6
-    assert traces.bar_html(fmt, None, (50, 70), tooltip=True) == ""
+    assert traces.bar_html(fmt, None, (50, 70)) == ""
 
 
 def test_bar_html_for_empty_when_width_zero():
     fmt = _fmt()
     fmt._cfg.bar_tooltip.width = 0
-    assert traces.bar_html(fmt, 50, (50, 70), tooltip=True) == ""
+    assert traces.bar_html(fmt, 50, (50, 70)) == ""
 
 
 def test_spark_html_for_empty_when_history_missing():
     fmt = _fmt()
-    assert traces.spark_html(fmt, None, "cpu_spark", tooltip=True) == ""
+    assert traces.spark_html(fmt, None, "cpu_spark") == ""
 
 
 def test_bar_spark_row_empty_when_only_bar_available():
@@ -266,14 +260,14 @@ def test_bar_spark_row_empty_when_only_bar_available():
     bar but history is still available — must not produce a half-built row."""
     fmt = _fmt()
     fmt._cfg.bar_tooltip.width = 0
-    rows = traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark", tooltip=True)
+    rows = traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark")
     assert rows == []
 
 
 def test_bar_spark_row_renders_when_both_available():
     fmt = _fmt()
     fmt._cfg.bar_tooltip.width = 6
-    rows = traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark", tooltip=True)
+    rows = traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark")
     assert len(rows) == 1
     assert len(rows[0]) == 4  # label, bar, label, spark
 
@@ -283,9 +277,9 @@ def test_bar_row_and_spark_row_agree_with_bar_spark_row():
     never disagree about whether cpu_usage currently has a bar/history."""
     fmt = _fmt()
     fmt._cfg.bar_tooltip.width = 6
-    assert traces.bar_row(fmt, 50, (50, 70), tooltip=True, ident=Ident("cpu_usage", "bar")) != []
-    assert traces.spark_row(fmt, [10, 20], "cpu_spark", tooltip=True, ident=Ident("cpu_usage", "spark")) != []
-    assert traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark", tooltip=True) != []
+    assert traces.bar_row(fmt, 50, (50, 70), ident=Ident("cpu_usage", "bar")) != []
+    assert traces.spark_row(fmt, [10, 20], "cpu_spark", ident=Ident("cpu_usage", "spark")) != []
+    assert traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark") != []
 
 
 # ── Hardware gate (_available) ────────────────────────────────────────────────
@@ -346,14 +340,13 @@ def _surface_cfg():
         Section(key="load", title="Load", items=["uptime", "load_avg"]),
     ]
     cfg.tooltip = Surface(sections=sections)
-    cfg.panel = Surface(sections=sections)
     return cfg
 
 
 def test_empty_section_drops_title_and_separator():
     fmt = PanelFormatter(_surface_cfg(), _bare_hw())  # no thermal/battery hw
     r = Readings(cpu_usage=10, mem_usage=20, uptime=60, load_avg=(0.1, 0.2, 0.3))
-    entries = fmt._build_entries(r, tooltip=True)
+    entries = fmt._build_entries(r)
     titles = _titles(entries)
     assert titles == ["Live", "Load"]              # Thermal/Batteries collapsed
     # exactly one separator (between the two rendered sections), none leading
@@ -365,18 +358,9 @@ def test_empty_section_drops_title_and_separator():
 def test_first_section_has_no_leading_separator():
     fmt = PanelFormatter(_surface_cfg(), _bare_hw())
     r = Readings(cpu_usage=10, mem_usage=20, uptime=60, load_avg=(0.1, 0.2, 0.3))
-    entries = fmt._build_entries(r, tooltip=True)
+    entries = fmt._build_entries(r)
     assert not isinstance(entries[0], Separator)
     assert entries[0][0].css_class == "title"  # Live title first
-
-
-def test_panel_has_no_title_rows_and_no_separators():
-    fmt = PanelFormatter(_surface_cfg(), _bare_hw())
-    r = Readings(cpu_usage=10, mem_usage=20, uptime=60, load_avg=(0.1, 0.2, 0.3))
-    entries = fmt._build_entries(r, tooltip=False)
-    assert _titles(entries) == []                  # panel never renders titles
-    # panel is a continuous strip: sections drive ordering only, no separators
-    assert not any(isinstance(e, Separator) for e in entries)
 
 
 def test_system_section_keeps_uptime_and_load_then_lists_runtime_versions():
@@ -417,7 +401,7 @@ def test_hd_temp_row_empty_without_temp():
     # a disk present in hw but with no temperature reading yields no row at all
     # (the per() source filters it out), not a '--' placeholder
     fmt = PanelFormatter(Config(), _bare_hw(hd_temp_paths={"sda": "/sys/sda"}))
-    assert fmt._render_item("hd_temp", Readings(hd_temps={}), tooltip=True) == []
+    assert fmt._render_item("hd_temp", Readings(hd_temps={})) == []
 
 
 # ── top_process: no padding ───────────────────────────────────────────────────
@@ -425,7 +409,7 @@ def test_hd_temp_row_empty_without_temp():
 def test_top_process_no_padding_to_fixed_count():
     fmt = PanelFormatter(Config(), _bare_hw())
     r = Readings(top_process=[("plasmashell", 8), ("kwin_wayland", 5)])
-    rows = fmt._top_process(r, tooltip=True)
+    rows = fmt._top_process(r)
     assert len(rows) == 2  # only processes with measurable CPU, no '--' third row
 
 
@@ -439,7 +423,7 @@ def _hw_disks(labels):
 def test_disk_smart_packs_two_drives_per_row():
     fmt = PanelFormatter(Config(), _hw_disks(["nvme0n1", "sda", "sdb", "sdc"]))
     r = Readings(disk_smart={"nvme0n1": True, "sda": True, "sdb": True, "sdc": False})
-    rows = fmt._disk_smart_pair(r, tooltip=True)
+    rows = fmt._disk_smart_pair(r)
     assert len(rows) == 2          # 4 drives / 2 per row
     assert all(len(row) == 4 for row in rows)  # two label/val pairs each
 
@@ -447,7 +431,7 @@ def test_disk_smart_packs_two_drives_per_row():
 def test_disk_smart_odd_count_uses_blank_filler():
     fmt = PanelFormatter(Config(), _hw_disks(["nvme0n1", "sda", "sdb"]))
     r = Readings(disk_smart={"nvme0n1": True, "sda": True, "sdb": True})
-    rows = fmt._disk_smart_pair(r, tooltip=True)
+    rows = fmt._disk_smart_pair(r)
     assert len(rows) == 2
     assert all(len(row) == 4 for row in rows)  # last row padded to keep the shape
     # filler half of the last row is blank (label + value empty)
@@ -456,7 +440,7 @@ def test_disk_smart_odd_count_uses_blank_filler():
 
 def test_disk_smart_single_disk_is_full_width_row():
     fmt = PanelFormatter(Config(), _hw_disks(["nvme0n1"]))
-    rows = fmt._disk_smart_pair(Readings(disk_smart={"nvme0n1": True}), tooltip=True)
+    rows = fmt._disk_smart_pair(Readings(disk_smart={"nvme0n1": True}))
     assert len(rows) == 1
     assert len(rows[0]) == 2          # plain [label, value], status at right edge
 
@@ -464,14 +448,14 @@ def test_disk_smart_single_disk_is_full_width_row():
 def test_disk_smart_single_result_among_many_is_full_width():
     fmt = PanelFormatter(Config(), _hw_disks(["nvme0n1", "sda"]))
     r = Readings(disk_smart={"nvme0n1": True, "sda": None})
-    rows = fmt._disk_smart_pair(r, tooltip=True)
+    rows = fmt._disk_smart_pair(r)
     assert len(rows) == 1             # only the one with a result
     assert len(rows[0]) == 2          # full-width, not a 2-pair filler row
 
 
 def test_disk_smart_empty_when_no_results():
     fmt = PanelFormatter(Config(), _hw_disks(["sda"]))
-    assert fmt._disk_smart_pair(Readings(disk_smart={"sda": None}), tooltip=True) == []
+    assert fmt._disk_smart_pair(Readings(disk_smart={"sda": None})) == []
 
 
 # ── hd_temp:pair (disk temps in pairs, same grid as disk_smart:pair) ─────────
@@ -483,7 +467,7 @@ def _hw_hd_temps(labels):
 def test_hd_temp_pair_packs_two_drives_per_row():
     fmt = PanelFormatter(Config(), _hw_hd_temps(["nvme0n1", "sda", "sdb", "sdc"]))
     r = Readings(hd_temps={"nvme0n1": 40, "sda": 45, "sdb": 50, "sdc": 55})
-    rows = fmt._hd_temp_pair(r, tooltip=True)
+    rows = fmt._hd_temp_pair(r)
     assert len(rows) == 2          # 4 drives / 2 per row
     assert all(len(row) == 4 for row in rows)  # two label/val pairs each
 
@@ -491,7 +475,7 @@ def test_hd_temp_pair_packs_two_drives_per_row():
 def test_hd_temp_pair_odd_count_uses_blank_filler():
     fmt = PanelFormatter(Config(), _hw_hd_temps(["nvme0n1", "sda", "sdb"]))
     r = Readings(hd_temps={"nvme0n1": 40, "sda": 45, "sdb": 50})
-    rows = fmt._hd_temp_pair(r, tooltip=True)
+    rows = fmt._hd_temp_pair(r)
     assert len(rows) == 2
     assert all(len(row) == 4 for row in rows)
     assert rows[1][2].text == "" and rows[1][3].text == ""
@@ -499,7 +483,7 @@ def test_hd_temp_pair_odd_count_uses_blank_filler():
 
 def test_hd_temp_pair_single_disk_is_full_width_row():
     fmt = PanelFormatter(Config(), _hw_hd_temps(["nvme0n1"]))
-    rows = fmt._hd_temp_pair(Readings(hd_temps={"nvme0n1": 42}), tooltip=True)
+    rows = fmt._hd_temp_pair(Readings(hd_temps={"nvme0n1": 42}))
     assert len(rows) == 1
     assert len(rows[0]) == 2          # plain [label, value], temp at right edge
 
@@ -507,14 +491,14 @@ def test_hd_temp_pair_single_disk_is_full_width_row():
 def test_hd_temp_pair_skips_disks_without_temp():
     fmt = PanelFormatter(Config(), _hw_hd_temps(["nvme0n1", "sda"]))
     r = Readings(hd_temps={"nvme0n1": 42})   # sda has no reading
-    rows = fmt._hd_temp_pair(r, tooltip=True)
+    rows = fmt._hd_temp_pair(r)
     assert len(rows) == 1             # only the disk with a temperature
     assert len(rows[0]) == 2          # full-width, not a 2-pair filler row
 
 
 def test_hd_temp_pair_empty_when_no_temps():
     fmt = PanelFormatter(Config(), _hw_hd_temps(["sda"]))
-    assert fmt._hd_temp_pair(Readings(hd_temps={}), tooltip=True) == []
+    assert fmt._hd_temp_pair(Readings(hd_temps={})) == []
 
 
 # ── fan_speed:pair (fan RPM in pairs, same grid as hd_temp:pair) ─────────────
@@ -527,7 +511,7 @@ def test_fan_speed_pair_two_fans_one_row():
     # the dev box has 2 fans -> a single row with one pair of fans
     fmt = PanelFormatter(Config(), _hw_fans(["1", "2"]))
     r = Readings(fan_speeds={"1": 1397, "2": 571})
-    rows = fmt._fan_speed_pair(r, tooltip=True)
+    rows = fmt._fan_speed_pair(r)
     assert len(rows) == 1
     assert len(rows[0]) == 4          # two label/val pairs on one row
 
@@ -535,7 +519,7 @@ def test_fan_speed_pair_two_fans_one_row():
 def test_fan_speed_pair_odd_count_uses_blank_filler():
     fmt = PanelFormatter(Config(), _hw_fans(["1", "2", "3"]))
     r = Readings(fan_speeds={"1": 1000, "2": 1100, "3": 1200})
-    rows = fmt._fan_speed_pair(r, tooltip=True)
+    rows = fmt._fan_speed_pair(r)
     assert len(rows) == 2
     assert all(len(row) == 4 for row in rows)
     assert rows[1][2].text == "" and rows[1][3].text == ""
@@ -543,7 +527,7 @@ def test_fan_speed_pair_odd_count_uses_blank_filler():
 
 def test_fan_speed_pair_single_fan_is_full_width_row():
     fmt = PanelFormatter(Config(), _hw_fans(["1"]))
-    rows = fmt._fan_speed_pair(Readings(fan_speeds={"1": 900}), tooltip=True)
+    rows = fmt._fan_speed_pair(Readings(fan_speeds={"1": 900}))
     assert len(rows) == 1
     assert len(rows[0]) == 2          # plain [label, value], rpm at right edge
 
@@ -551,21 +535,21 @@ def test_fan_speed_pair_single_fan_is_full_width_row():
 def test_fan_speed_pair_skips_fans_without_reading():
     fmt = PanelFormatter(Config(), _hw_fans(["1", "2"]))
     r = Readings(fan_speeds={"1": 900})   # fan 2 has no reading
-    rows = fmt._fan_speed_pair(r, tooltip=True)
+    rows = fmt._fan_speed_pair(r)
     assert len(rows) == 1
     assert len(rows[0]) == 2          # full-width, not a 2-pair filler row
 
 
 def test_fan_speed_pair_empty_when_no_readings():
     fmt = PanelFormatter(Config(), _hw_fans(["1"]))
-    assert fmt._fan_speed_pair(Readings(fan_speeds={}), tooltip=True) == []
+    assert fmt._fan_speed_pair(Readings(fan_speeds={})) == []
 
 
 def test_disk_smart_empty_when_smart_disabled():
     cfg = Config()
     cfg.disks.smart = False
     fmt = PanelFormatter(cfg, _hw_disks(["sda"]))
-    assert fmt._disk_smart_pair(Readings(disk_smart={"sda": True}), tooltip=True) == []
+    assert fmt._disk_smart_pair(Readings(disk_smart={"sda": True})) == []
 
 
 # ── _normalize_separators ────────────────────────────────────────────────────
@@ -601,14 +585,12 @@ def test_normalize_section_edge_separator_becomes_inter_section_gap():
 
 # ── wifi link rows ────────────────────────────────────────────────────────────
 
-def _wifi_fmt(glyphs: bool = True) -> PanelFormatter:
-    cfg = Config()
-    cfg.panel.glyphs = glyphs
-    return PanelFormatter(cfg, _bare_hw(net_device="wlan0", has_wifi=True))
+def _wifi_fmt() -> PanelFormatter:
+    return PanelFormatter(Config(), _bare_hw(net_device="wlan0", has_wifi=True))
 
 
 def test_wifi_rate_tooltip_is_one_right_aligned_value():
-    row = _wifi_fmt()._wifi_rate(WifiRate(1152.8, 5, 2), "wifi_tx", tooltip=True)
+    row = _wifi_fmt()._wifi_rate(WifiRate(1152.8, 5, 2), "wifi_tx")
     assert [c.text for c in row[1:]] == ["MCS 5 NSS 2 1153 Mbit/s"]
 
 
@@ -625,49 +607,35 @@ def test_wifi_rate_tooltip_keeps_one_space_before_the_rate_whatever_the_width():
     assert "MCS11 NSS11 1234 Mbit/s" in html and "MCS 9 NSS 9 1234 Mbit/s" in html
 
 
-def test_wifi_rate_panel_shows_whole_mbit_only():
-    assert _wifi_fmt()._wifi_rate(WifiRate(1152.8, 5, 2), "wifi_rx", tooltip=False)[-1].text == "1153"
+def test_wifi_rate_is_whole_mbit_per_second():
+    assert _wifi_fmt()._wifi_rate(WifiRate(1152.8, 5, 2), "wifi_rx")[-1].text == "MCS 5 NSS 2 1153 Mbit/s"
 
 
 def test_wifi_rate_legacy_shows_the_bitrate_alone():
-    fmt = _wifi_fmt()
-    assert fmt._wifi_rate(WifiRate(54.0), "wifi_tx", tooltip=False)[-1].text == "54"
-    assert fmt._wifi_rate(WifiRate(54.0), "wifi_tx", tooltip=True)[1].text == "54 Mbit/s"
+    assert _wifi_fmt()._wifi_rate(WifiRate(54.0), "wifi_tx")[1].text == "54 Mbit/s"
 
 
 def test_wifi_rate_missing_link_is_placeholder():
-    fmt = _wifi_fmt()
-    assert fmt._wifi_rate(None, "wifi_tx", tooltip=True)[-1].text == "--"
-    assert fmt._wifi_rate(None, "wifi_tx", tooltip=False)[-1].text == "--"
+    assert _wifi_fmt()._wifi_rate(None, "wifi_tx")[-1].text == "--"
 
 
 def test_wifi_ant_reads_its_chain_in_dbm_with_threshold_class():
     fmt, r = _wifi_fmt(), Readings(wifi_chains=[-57, -85])
-    assert fmt._wifi_ant(r, 0, tooltip=True)[-1].text == "-57 dBm"
-    assert "good" in fmt._wifi_ant(r, 0, tooltip=True)[-1].css_class
-    assert "crit" in fmt._wifi_ant(r, 1, tooltip=False)[-1].css_class
-    assert fmt._wifi_ant(Readings(wifi_chains=[-57]), 1, tooltip=True)[-1].text == "--"
+    assert fmt._wifi_ant(r, 0)[-1].text == "-57 dBm"
+    assert "good" in fmt._wifi_ant(r, 0)[-1].css_class
+    assert "crit" in fmt._wifi_ant(r, 1)[-1].css_class
+    assert fmt._wifi_ant(Readings(wifi_chains=[-57]), 1)[-1].text == "--"
 
 
 def test_wifi_ants_joins_every_antenna_colored_on_its_own():
     fmt = _wifi_fmt()
-    text = fmt._wifi_ants(Readings(wifi_chains=[-55, -65, -75]), tooltip=True)[-1].text
+    text = fmt._wifi_ants(Readings(wifi_chains=[-55, -65, -75]))[-1].text
     assert text == ('<span class="good">-55</span> / <span class="warn">-65</span> / '
                     '<span class="crit">-75</span> dBm')
-    assert fmt._wifi_ants(Readings(), tooltip=True)[-1].text == "--"
+    assert fmt._wifi_ants(Readings())[-1].text == "--"
 
 
-def test_wifi_rows_drop_the_glyph_in_a_glyphless_panel():
-    fmt = _wifi_fmt(glyphs=False)
-    assert len(fmt._wifi_ant(Readings(wifi_chains=[-57]), 0, tooltip=False)) == 1
-    assert len(fmt._wifi_rate(WifiRate(100.0, 3, 1), "wifi_tx", tooltip=False)) == 1
-
-
-def test_wifi_ant2_gate_follows_the_radio_or_the_live_chains():
-    one = PanelFormatter(Config(), _bare_hw(has_wifi=True, wifi_antennas=1))
-    two = PanelFormatter(Config(), _bare_hw(has_wifi=True, wifi_antennas=2))
-    unknown = PanelFormatter(Config(), _bare_hw(has_wifi=True))
-    assert not one._available("wifi_ant2", Readings(wifi_chains=[-50]))
-    assert two._available("wifi_ant2", Readings())
-    assert unknown._available("wifi_ant2", Readings(wifi_chains=[-50, -52]))
-    assert not unknown._available("wifi_ant2", Readings())
+def test_wifi_rows_keep_label_and_value():
+    fmt = _wifi_fmt()
+    assert len(fmt._wifi_ant(Readings(wifi_chains=[-57]), 0)) == 2
+    assert len(fmt._wifi_rate(WifiRate(100.0, 3, 1), "wifi_tx")) == 2

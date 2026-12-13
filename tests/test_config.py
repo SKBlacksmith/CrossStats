@@ -1,8 +1,6 @@
-import config
 from config import (
     Surface, _deep_merge, _parse_surface, _resolve_items, detect_machine, load_config,
-    detect_vertical_layout, detect_panel_geometry, _auto_fit_panel, apply_canonical_width,
-    Config, PanelGeometry, TOOLTIP_WIDTH_FLOOR,
+    apply_canonical_width, Config, TOOLTIP_WIDTH_FLOOR,
 )
 
 
@@ -170,42 +168,12 @@ def test_drop_unknown_items_spares_separators(tmp_path):
     assert cfg.tooltip.sections[0].items == ["cpu_usage", "separator_small", "separator_big"]
 
 
-# ── _drop_misplaced_items ────────────────────────────────────────────────────
-
-def test_drop_misplaced_items_removes_panel_only_from_the_tooltip(tmp_path):
-    path = tmp_path / "config.toml"
-    path.write_text(
-        "[tooltip]\norder = ['live']\n"
-        "[tooltip.live]\nitems = ['cpu_usage:spark', 'cpu_usage', 'mem_usage:bar']\n")
-    cfg = load_config(path)
-    assert cfg.tooltip.sections[0].items == ["cpu_usage"]
-
-
-def test_drop_misplaced_items_removes_tooltip_only_from_the_panel(tmp_path):
-    path = tmp_path / "config.toml"
-    path.write_text(
-        "[panel]\norder = ['live']\n"
-        "[panel.live]\nitems = ['uptime', 'cpu_usage', 'net_speed']\n")
-    cfg = load_config(path)
-    # net_speed is an intrinsic shape valid on both surfaces; uptime is tooltip-only.
-    assert cfg.panel.sections[0].items == ["cpu_usage", "net_speed"]
-
-
-def test_drop_misplaced_items_leaves_a_section_empty_rather_than_absent(tmp_path):
-    # An emptied section stays in the surface: the render collapses empty ones.
-    path = tmp_path / "config.toml"
-    path.write_text(
-        "[tooltip]\norder = ['live']\n[tooltip.live]\nitems = ['cpu_usage:spark']\n")
-    cfg = load_config(path)
-    assert cfg.tooltip.sections[0].items == []
-
-
 # ── load_config ──────────────────────────────────────────────────────────────
 
 def test_load_config_missing_path_returns_no_machine(tmp_path):
     cfg = load_config(tmp_path / "does-not-exist.toml")
     assert cfg.machine == ""
-    assert cfg.panel.sections == []
+    assert cfg.tooltip.sections == []
 
 
 def test_load_config_section_schema(tmp_path):
@@ -251,20 +219,20 @@ items_add = ["fan_speed"]
 def test_load_config_machine_order_add_new_section(tmp_path, monkeypatch):
     monkeypatch.setattr("config.detect_machine", lambda machines: "mymachine")
     (tmp_path / "config.toml").write_text("""
-[panel]
+[tooltip]
 order = ["live"]
-[panel.live]
+[tooltip.live]
 items = ["cpu_usage"]
 """)
     (tmp_path / "machines.toml").write_text("""
-[mymachine.panel]
+[mymachine.tooltip]
 order_add = ["drives"]
-[mymachine.panel.drives]
+[mymachine.tooltip.drives]
 items = ["disk_usage"]
 """)
     cfg = load_config(tmp_path / "config.toml")
-    assert [s.key for s in cfg.panel.sections] == ["live", "drives"]
-    assert cfg.panel.has("disk_usage")
+    assert [s.key for s in cfg.tooltip.sections] == ["live", "drives"]
+    assert cfg.tooltip.has("disk_usage")
 
 
 # ── Item name validation vs. registry (canonical set) ─────────────────────────
@@ -281,252 +249,15 @@ def test_default_config_has_no_unknown_items():
     validator lives in registry."""
     from registry import unknown_item_names
     cfg = load_config(None)
-    configured = cfg.panel.item_set() | cfg.tooltip.item_set()
+    configured = cfg.tooltip.item_set()
     assert unknown_item_names(configured) == set()
 
 
 def test_load_config_warns_on_unknown_item(tmp_path, capsys):
     path = tmp_path / "config.toml"
     path.write_text(
-        "[panel]\norder = ['main']\n\n"
-        "[panel.main]\nitems = ['cpu_usage', 'totally_not_an_item']\n"
+        "[tooltip]\norder = ['main']\n\n"
+        "[tooltip.main]\nitems = ['cpu_usage', 'totally_not_an_item']\n"
     )
     load_config(path)
     assert "totally_not_an_item" in capsys.readouterr().err
-
-
-# ── Panel orientation: detection + [panel_horizontal]/[panel_vertical] override ─
-
-def test_detect_vertical_layout_defaults_vertical_without_appletsrc(monkeypatch):
-    def fail_read(self, *a, **kw):
-        raise OSError("no appletsrc")
-    monkeypatch.setattr("pathlib.Path.read_text", fail_read)
-    assert detect_vertical_layout() is True
-
-
-def test_detect_vertical_layout_reads_panel_edge(monkeypatch):
-    # containment with the pirostats applet at location=4 (bottom) → horizontal.
-    appletsrc = (
-        "[Containments][2]\n"
-        "location=4\n"
-        "[Containments][2][Applets][7]\n"
-        "plugin=com.github.lucazade.pirostats\n"
-    )
-    monkeypatch.setattr("pathlib.Path.read_text", lambda self, *a, **kw: appletsrc)
-    assert detect_vertical_layout() is False
-
-
-# ── Panel geometry: width/advance published by the plasmoid ──────────────────
-
-_APPLETSRC = (
-    "[Containments][2]\n"
-    "location=5\n"                       # left → vertical
-    "[Containments][2][Applets][25]\n"
-    "plugin=com.github.lucazade.pirostats\n"
-)
-
-
-def _patch_plasma(monkeypatch, geom=None, appletsrc=_APPLETSRC):
-    """Patches Path.read_text: the plasmoid's geometry file (geom, None =
-    absent) and the appletsrc (orientation fallback)."""
-    def read(self, *a, **kw):
-        s = str(self)
-        if s == str(config.GEOM_FILE):
-            if geom is None:
-                raise OSError("no geom file")
-            return geom
-        if "appletsrc" in s:
-            return appletsrc
-        raise OSError("unexpected read")
-    monkeypatch.setattr("pathlib.Path.read_text", read)
-
-
-def test_detect_panel_geometry_reads_geom_file(monkeypatch):
-    _patch_plasma(monkeypatch, geom="42 6.59375 1\n")
-    geo = detect_panel_geometry()
-    assert geo.vertical is True
-    assert geo.usable_px == 42.0
-    assert geo.glyph_adv == 6.59375
-
-
-def test_detect_panel_geometry_falls_back_to_appletsrc_orientation(monkeypatch):
-    # No geometry file: orientation from appletsrc, no auto-fit.
-    _patch_plasma(monkeypatch, geom=None)
-    geo = detect_panel_geometry()
-    assert geo.vertical is True
-    assert geo.usable_px is None and geo.glyph_adv is None
-
-
-def test_detect_panel_geometry_ignores_degenerate_geom_file(monkeypatch):
-    # Zeroed file (startup) or malformed: falls back to orientation, not a nonsensical fit.
-    _patch_plasma(monkeypatch, geom="0 0 1\n")
-    assert detect_panel_geometry().usable_px is None
-    _patch_plasma(monkeypatch, geom="garbage\n")
-    assert detect_panel_geometry().usable_px is None
-
-
-def test_detect_panel_geometry_stale_geom_orientation_uses_appletsrc(monkeypatch):
-    # geom for a different orientation (the widget republishes asynchronously
-    # after a move): the orientation stays the appletsrc's (vertical, location=5)
-    # and the measurements — for the other axis — are ignored until it aligns.
-    _patch_plasma(monkeypatch, geom="42 6.59375 0\n")   # horizontal flag, vertical panel
-    geo = detect_panel_geometry()
-    assert geo.vertical is True
-    assert geo.usable_px is None and geo.glyph_adv is None
-
-
-def test_detect_panel_geometry_defaults_when_unreadable(monkeypatch):
-    def fail(self, *a, **kw):
-        raise OSError("no plasma")
-    monkeypatch.setattr("pathlib.Path.read_text", fail)
-    assert detect_panel_geometry() == PanelGeometry(vertical=True)
-
-
-# ── Geometry cache: seeds a fitted first paint after the tmpfs GEOM_FILE is wiped ──
-
-def test_read_geom_falls_back_to_cache_when_live_absent(monkeypatch, tmp_path):
-    import config
-    cache = tmp_path / "geom_cache"
-    cache.write_text("42 6.59375 1\n")
-    monkeypatch.setattr(config, "GEOM_FILE", tmp_path / "absent")
-    monkeypatch.setattr(config, "GEOM_CACHE", cache)
-    geo = config._read_geom_file()
-    assert geo is not None
-    assert geo.usable_px == 42.0 and geo.glyph_adv == 6.59375 and geo.vertical is True
-
-
-def test_read_geom_prefers_live_over_cache(monkeypatch, tmp_path):
-    import config
-    live = tmp_path / "live"
-    live.write_text("100 5 1\n")
-    cache = tmp_path / "geom_cache"
-    cache.write_text("42 6.59375 1\n")
-    monkeypatch.setattr(config, "GEOM_FILE", live)
-    monkeypatch.setattr(config, "GEOM_CACHE", cache)
-    assert config._read_geom_file().usable_px == 100.0
-
-
-def test_read_geom_none_when_live_absent_and_no_cache(monkeypatch, tmp_path):
-    import config
-    monkeypatch.setattr(config, "GEOM_FILE", tmp_path / "absent")
-    monkeypatch.setattr(config, "GEOM_CACHE", tmp_path / "also-absent")
-    assert config._read_geom_file() is None
-
-
-def test_cache_live_geom_persists_valid_live(monkeypatch, tmp_path):
-    import config
-    live = tmp_path / "live"
-    live.write_text("100 5 1\n")
-    cache = tmp_path / "sub" / "geom_cache"   # parent created by cache_live_geom
-    monkeypatch.setattr(config, "GEOM_FILE", live)
-    monkeypatch.setattr(config, "GEOM_CACHE", cache)
-    config.cache_live_geom()
-    assert cache.read_text() == "100 5 1\n"
-
-
-def test_cache_live_geom_ignores_degenerate_and_absent(monkeypatch, tmp_path):
-    import config
-    cache = tmp_path / "geom_cache"
-    monkeypatch.setattr(config, "GEOM_CACHE", cache)
-    # Degenerate live geom: not persisted (would seed a nonsensical fit).
-    live = tmp_path / "live"
-    live.write_text("0 0 1\n")
-    monkeypatch.setattr(config, "GEOM_FILE", live)
-    config.cache_live_geom()
-    assert not cache.exists()
-    # Absent live geom: nothing to persist, cache untouched.
-    monkeypatch.setattr(config, "GEOM_FILE", tmp_path / "absent")
-    config.cache_live_geom()
-    assert not cache.exists()
-
-
-def test_auto_fit_panel_derives_knobs_from_geometry():
-    cfg = Config(vertical=True)
-    cfg.bar_panel.height = 3
-    _auto_fit_panel(cfg, PanelGeometry(vertical=True, usable_px=42.0, glyph_adv=6.59375))
-    # cols = floor(42/6.59375) = 6; width = floor((42-1)/(3*0.6)) = 22; pfs = round(22*3/6) = 11
-    assert cfg.display.panel_min_width == 6
-    assert cfg.bar_panel.width == 22
-    assert cfg.display.panel_font_size == 11
-    # the bar's footprint lands on cols → shared right edge, no wrap
-    assert round(cfg.bar_panel.width * cfg.bar_panel.height / cfg.display.panel_font_size) == 6
-    # panel spark/braille fill the width like the bar: length = cols
-    assert cfg.spark_panel.cpu_spark_length == 6
-    assert cfg.spark_panel.mem_spark_length == 6
-    assert cfg.braille_panel.cpu_braille_length == 6
-    assert cfg.braille_panel.mem_braille_length == 6
-
-
-def test_auto_fit_bar_height_zero_uses_main_advance():
-    # height 0 = bar at the plasmoid's font: width = cols, no custom divisor.
-    cfg = Config(vertical=True)
-    cfg.bar_panel.height = 0
-    pfs_before = cfg.display.panel_font_size
-    _auto_fit_panel(cfg, PanelGeometry(vertical=True, usable_px=42.0, glyph_adv=6.59375))
-    assert cfg.display.panel_min_width == 6
-    assert cfg.bar_panel.width == 6            # floor((42-1)/6.59375)
-    assert cfg.display.panel_font_size == pfs_before  # untouched with height 0
-
-
-def test_auto_fit_horizontal_sizes_column_height():
-    cfg = Config(vertical=False)
-    before = (cfg.display.panel_min_width, cfg.bar_panel.width)
-    # main_px = 6.59375/0.6 = 10.99; column height = round(10.99*0.612) = 7 (digit height)
-    _auto_fit_panel(cfg, PanelGeometry(vertical=False, usable_px=138.0, glyph_adv=6.59375))
-    assert cfg.column_panel.height == 7
-    # the vertical panel's knobs aren't touched in horizontal
-    assert (cfg.display.panel_min_width, cfg.bar_panel.width) == before
-
-
-def test_auto_fit_noop_when_geometry_unpublished():
-    # no glyph_adv (plasmoid hasn't published): no orientation touches the config
-    for vert in (True, False):
-        cfg = Config(vertical=vert)
-        snap = (cfg.display.panel_font_size, cfg.display.panel_min_width,
-                cfg.bar_panel.width, cfg.column_panel.height)
-        _auto_fit_panel(cfg, PanelGeometry(vertical=vert))
-        assert (cfg.display.panel_font_size, cfg.display.panel_min_width,
-                cfg.bar_panel.width, cfg.column_panel.height) == snap
-    # vertical with glyph_adv but no usable_px: the fallback stands (width is needed)
-    vcfg = Config(vertical=True)
-    before_v = (vcfg.display.panel_min_width, vcfg.bar_panel.width)
-    _auto_fit_panel(vcfg, PanelGeometry(vertical=True, glyph_adv=6.59375))
-    assert (vcfg.display.panel_min_width, vcfg.bar_panel.width) == before_v
-
-
-_ORIENT_TOML = """
-[panel]
-order = ["cpumem"]
-[panel.cpumem]
-items = ["cpu_usage", "mem_usage"]
-[panel_horizontal.cpumem]
-items = ["cpu_usage", "cpu_usage:spark", "mem_usage", "mem_usage:spark"]
-[panel_vertical.cpumem]
-items = ["cpu_usage", "cpu_usage:bar", "mem_usage", "mem_usage:bar"]
-"""
-
-
-def test_orientation_override_horizontal_picks_column(tmp_path):
-    path = tmp_path / "config.toml"
-    path.write_text(_ORIENT_TOML)
-    cfg = load_config(path, vertical=False)   # forced horizontal
-    assert cfg.panel.has("cpu_usage:spark") and cfg.panel.has("mem_usage:spark")
-    assert not cfg.panel.has("cpu_usage:bar")
-    assert cfg.vertical is False
-
-
-def test_orientation_override_vertical_picks_bar(tmp_path):
-    path = tmp_path / "config.toml"
-    path.write_text(_ORIENT_TOML)
-    cfg = load_config(path, vertical=True)    # forced vertical
-    assert cfg.panel.has("cpu_usage:bar") and cfg.panel.has("mem_usage:bar")
-    assert not cfg.panel.has("cpu_usage:spark")
-    assert cfg.vertical is True
-
-
-def test_column_panel_width_loads(tmp_path):
-    # width is the column's manual knob (height is auto in horizontal Plasma,
-    # so it isn't a value that just loads from the TOML as-is).
-    path = tmp_path / "config.toml"
-    path.write_text("[column_panel]\nwidth = 3\n")
-    assert load_config(path).column_panel.width == 3

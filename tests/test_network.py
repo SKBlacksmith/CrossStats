@@ -28,7 +28,7 @@ def test_configured_network_speed_rows_identify_each_interface():
     fmt = PanelFormatter(cfg, _bare_hw())
     readings = Readings(net_speeds={"eno1": (1200, 2400), "wlp4s0": (0, 50)})
 
-    rows = fmt._net_speed(readings, tooltip=True)
+    rows = fmt._net_speed(readings)
     text = " ".join(cell.text for row in rows for cell in row)
 
     assert "eno1 Up" in text and "eno1 Down" in text
@@ -43,7 +43,7 @@ def test_configured_network_speed_keeps_interface_names_on_compact_panel():
     fmt = PanelFormatter(cfg, _bare_hw())
     readings = Readings(net_speeds={"eno1": (1000, 2000)})
 
-    rows = fmt._net_speed(readings, tooltip=False)
+    rows = fmt._net_speed(readings)
     text = " ".join(cell.text for row in rows for cell in row)
 
     assert "eno1 Up" in text and "eno1 Down" in text
@@ -65,7 +65,7 @@ def test_legacy_network_speed_keeps_active_route_layout():
     fmt = PanelFormatter(cfg, _bare_hw())
     readings = Readings(net_up_bps=1200, net_down_bps=2400)
 
-    rows = fmt._net_speed(readings, tooltip=True)
+    rows = fmt._net_speed(readings)
     text = " ".join(cell.text for row in rows for cell in row)
 
     assert "eno1 Up" not in text
@@ -78,4 +78,4 @@ def test_configured_network_speed_no_rows_if_none_present():
     fmt = PanelFormatter(cfg, _bare_hw())
     readings = Readings(net_speeds={})
 
-    assert fmt._net_speed(readings, tooltip=True) == []
+    assert fmt._net_speed(readings) == []

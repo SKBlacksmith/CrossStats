@@ -37,8 +37,8 @@ On top of that, ~150 ms of one-time imports, almost entirely
 cost paid once; irrelevant on a process that runs for hours.
 
 **Loop iteration** (`poll_interval = 1.5s`): ~1.5 ms of real work with a warm
-cache, then the loop sleeps the remaining ~1.5 s. Rendering (`format_panel` +
-`format_tooltip`) is <1 ms; the two atomic writes are <1 ms. The whole cost is
+cache, then the loop sleeps the remaining ~1.5 s. Rendering (`format_tooltip`)
+is <1 ms; the atomic write is <1 ms. The whole cost is
 `collect()`, and within it a handful of I/O reads (see below).
 
 ## Tooltip pages: cost only when shown
@@ -57,7 +57,7 @@ Per-page body-build cost (`pirostats profiling` → *TOOLTIP PAGES*, cold):
 
 Two per-page sampling notes:
 - **`top_process`** resamples `/proc` **every poll while on the page** (its own
-  prev-state), refreshing at `poll_interval` instead of the panel's 15 s TTL —
+  prev-state), refreshing at `poll_interval` instead of the 15 s TTL —
   the extra ~15–20 ms `/proc` scan is paid only while that page is active, plus a
   ~0.04 ms `/proc/[pid]/cmdline` read for the 15 shown rows to name them.
 - **`cpu_cores`** keeps a per-core history only while the page is in
@@ -168,8 +168,7 @@ columns). Ruled out (all verified): popup resizing, the `<style>` block, blur,
 document out ~40× cheaper than the live `QQuickText` path, so this is only
 reproducible in the running scene.
 
-**Consequence.** `mono_render.py` serializes the tooltip and vertical panel
-**without any `<table>`**: columns are aligned with `&nbsp;` padding computed in
+**Consequence.** `mono_render.py` serializes the view **without any `<table>`**: columns are aligned with `&nbsp;` padding computed in
 Python once per render (monospace font → characters = pixels), values aligned to
 a shared right edge. The 8 px inset lives in the plasmoid's `Text` padding, not a
 padding table. Result: tooltip-open CPU dropped from ~20% to ~1–3%. The cost was
@@ -183,14 +182,13 @@ not the percentage — easy to misread into the opposite conclusion._
 ## The applet reads on a watch, not a clock
 
 The applet has **no timer of its own**. It puts an inotify watch on the daemon's
-runtime directory (a QML `FolderListModel`) and `cat`s the two HTML files when
-they change, coalescing the burst of one poll (two files, each a rename-over) into
-a single read with a 50 ms debounce. So the only rate in the system is
-`display.poll_interval`: a frame reaches the panel as soon as the daemon writes
+runtime directory (a QML `FolderListModel`) and `cat`s the HTML file when it
+changes, debounced by 50 ms so the rename-over doesn't produce two reads. So the only rate in the system is
+`display.poll_interval`: a frame reaches the widget as soon as the daemon writes
 it, never aging up to a tick first, and there is no second clock to alias against.
 
 It used to run a free-running 1500 ms `Timer`, hardcoded and unrelated to when the
-daemon wrote — the panel showed data aged 0…1500 ms, and any `poll_interval` ≠
+daemon wrote — the widget showed data aged 0…1500 ms, and any `poll_interval` ≠
 1500 ms dropped whole frames (the applet sampled a file that changed at a
 different rate). The watch removes the aliasing outright.
 
@@ -199,18 +197,17 @@ The fork count is unchanged, not eliminated: reading is still one `cat` per writ
 can't set), so it's one fork per poll instead of one per tick — now scaling with
 `poll_interval` rather than fixed.
 
-**The tooltip read stays gated on hover/pin; the panel's does not.** Qt reparses
-and re-lays-out the tooltip's RichText on every text change, so re-reading it while
-nobody is looking is pure waste. Measured cost of that reparse, `pidstat -p
-$(pidof plasmashell) 1` on this machine (table-free tooltip, ~15 KB):
+**One read, because there is one visible view.** Qt reparses and re-lays-out the
+RichText on every text change, and on the desktop that text is always on screen —
+so the read is gated on nothing and the cost is paid every poll. Measured with
+`pidstat -p $(pidof plasmashell) 1` on this machine (table-free HTML, ~15 KB):
 
 | plasmashell | %CPU |
 |---|---|
-| tooltip closed (panel only, every poll) | ~1.1% |
-| tooltip pinned (reparsed every poll) | ~4.9% |
+| widget visible, re-read every poll | ~4.9% |
 
-So the gate saves ~3.8% of a core whenever the tooltip is closed — worth keeping,
-but nowhere near the **~20%** an earlier comment claimed. That figure predates the
+That is the price of an always-on readout, and it is nowhere near the **~20%** an
+earlier comment claimed. That figure predates the
 table-free rewrite above (it was measured against HTML tables, the very thing that
 rewrite removed) and no longer describes any render path we ship. The gate is
 right regardless of the number: not computing what nobody is looking at needs no

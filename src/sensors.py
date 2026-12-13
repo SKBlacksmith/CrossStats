@@ -433,8 +433,8 @@ _NET_GATED_ITEMS = ("net_speed", "net_device_ip", "net_ip", "net_device")
 
 def needs_periph_rescan(hw: HardwareInfo, cfg: Config, state: DaemonState) -> bool:
     # Bolt devices are configured statically — no UPower discovery needed.
-    wants_mouse = cfg.panel.has("battery_mouse") or cfg.tooltip.has("battery_mouse")
-    wants_kbd   = cfg.panel.has("battery_kbd")   or cfg.tooltip.has("battery_kbd")
+    wants_mouse = cfg.tooltip.has("battery_mouse")
+    wants_kbd   = cfg.tooltip.has("battery_kbd")
     # An id we hold can also be stale, not just missing: UPower drops a
     # peripheral's object path when its receiver is re-enumerated (suspend,
     # replug) and numbers the replacement one higher, so the path resolved at
@@ -449,7 +449,7 @@ def needs_periph_rescan(hw: HardwareInfo, cfg: Config, state: DaemonState) -> bo
     # net_device is detected once at startup: if the daemon started before the
     # network was up, it stays None. Retries as long as an item needs it.
     if hw.net_device is None and any(
-            cfg.panel.has(n) or cfg.tooltip.has(n) for n in _NET_GATED_ITEMS):
+            cfg.tooltip.has(n) for n in _NET_GATED_ITEMS):
         return True
     return False
 
@@ -1294,10 +1294,8 @@ def _read_cpu_usage(state: DaemonState, cfg: Config) -> int:
         state.cpu_history_sample_ts = now
         # buffer sized to the widest consumer: spark (length chars), braille
         # (length chars * 2 samples/char), or the graphs page's history chart
-        # (only when that page is enabled), across panel and tooltip
-        max_len = max(cfg.spark_panel.cpu_spark_length,
-                      cfg.spark_tooltip.cpu_spark_length,
-                      cfg.braille_panel.cpu_braille_length * BRAILLE_LENGTH_MULTIPLIER,
+        # (only when that page is enabled)
+        max_len = max(cfg.spark_tooltip.cpu_spark_length,
                       cfg.braille_tooltip.cpu_braille_length * BRAILLE_LENGTH_MULTIPLIER,
                       cfg.pages.graph_history_length if "graphs" in cfg.pages.order else 0)
         state.cpu_history.append(usage)
@@ -1535,9 +1533,7 @@ def _read_mem_usage(state: DaemonState, cfg: Config) -> tuple[Optional[int], Opt
     history_interval = cfg.display.history_interval
     if now - state.mem_history_sample_ts >= history_interval:
         state.mem_history_sample_ts = now
-        max_len = max(cfg.spark_panel.mem_spark_length,
-                      cfg.spark_tooltip.mem_spark_length,
-                      cfg.braille_panel.mem_braille_length * BRAILLE_LENGTH_MULTIPLIER,
+        max_len = max(cfg.spark_tooltip.mem_spark_length,
                       cfg.braille_tooltip.mem_braille_length * BRAILLE_LENGTH_MULTIPLIER,
                       cfg.pages.graph_history_length if "graphs" in cfg.pages.order else 0)
         state.mem_history.append(usage)
