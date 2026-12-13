@@ -455,8 +455,15 @@ def _parse_view_layout(raw_layout: dict) -> ViewLayout:
     for key in order:
         sec = raw_layout.get(key)
         if not isinstance(sec, dict):
+            # `order` names a section that has no table: a typo here renders an
+            # empty view, which looks like a broken widget. Say it out loud.
+            print(f"pirostats: [view].order names '{key}', but there is no "
+                  f"[view.{key}] table — skipping it", file=sys.stderr)
             continue
         sections.append(Section(key=key, title=sec.get("title", ""), items=_resolve_items(sec)))
+    if not sections and order:
+        print("pirostats: [view] parsed to no sections — check its `order` keys",
+              file=sys.stderr)
     return ViewLayout(sections=sections)
 
 

@@ -734,7 +734,10 @@ class PanelFormatter:
             text = self._middle_ellipsis(v, cap) if cap else v
         else:
             text = EMPTY_VALUE
-        return [[label_cell, _val_cell(text, ident=ident)]]
+        # An SSID or an interface name is arbitrary text: '&' and '<' would
+        # otherwise be read as markup and eat the rest of the row. Width is
+        # unaffected — mono_render measures the unescaped text.
+        return [[label_cell, _val_cell(html.escape(text), ident=ident)]]
 
     def _wifi_signal(self, r: Readings) -> list[Row]:
         cfg = self._cfg
@@ -798,7 +801,7 @@ class PanelFormatter:
         label_cell = self._label_cell(ident)
         device = self._middle_ellipsis(r.net_device, self._NETDEV_MAX) if r.net_device else EMPTY_VALUE
         ip = r.ip_address or EMPTY_VALUE
-        return [[label_cell, _val_cell(f" {device} - {ip}", ident=ident)]]
+        return [[label_cell, _val_cell(f" {html.escape(device)} - {html.escape(ip)}", ident=ident)]]
 
     def _wifi_ssid_signal(self, r: Readings) -> list[Row]:
         """wifi_ssid + wifi_signal on one 2-cell row, e.g. 'MyWifi - 80%' —
@@ -816,7 +819,8 @@ class PanelFormatter:
             thr_low, thr_high = cfg.thresholds.wifi_signal
             cls = css_class_battery(v, thr_low, thr_high)
             signal_text = f'<span class="{cls}">{_fmt_perc(v)}</span>'
-        return [[label_cell, _val_cell(f"{ssid} - {signal_text}", ident=Ident("wifi_ssid_signal", "value"))]]
+        return [[label_cell, _val_cell(f"{html.escape(ssid)} - {signal_text}",
+                                       ident=Ident("wifi_ssid_signal", "value"))]]
 
     def _fmt_freq(self, mhz: Optional[float]) -> str:
         """MHz -> string: GHz with 1 decimal from 1000 MHz up, integer MHz below.
@@ -880,7 +884,7 @@ class PanelFormatter:
                 name = name[:max_len - 1] + "…"
             # Uneven split: the process name needs the most room, label and
             # percentage are always short.
-            name_cell = _aux_cell(name, ident=Ident("top_process", "value"))
+            name_cell = _aux_cell(html.escape(name), ident=Ident("top_process", "value"))
             val_cell = _val_cell(f"{pct}%", ident=Ident("top_process", "value"))
             rows.append(render_three_col_row(label_cell, name_cell, val_cell))
         # Only processes with measurable CPU this tick — no '--' padding to a

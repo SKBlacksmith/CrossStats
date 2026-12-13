@@ -34,6 +34,39 @@ def test_val_cell_with_class_appends_it():
     assert cell.css_class == "val crit"
 
 
+# ── HTML escaping of third-party text ────────────────────────────────────────
+# An SSID, an interface name and a process name are not ours: '&' and '<' must
+# reach the widget as text, not as markup (an unescaped '<' eats the rest of the
+# row). Width is unaffected — mono_render measures the unescaped text.
+
+def _io_fmt(*items):
+    cfg = Config()
+    cfg.view = ViewLayout(sections=[Section(key="io", title="IO", items=list(items))])
+    return PanelFormatter(cfg, hw=_bare_hw(has_wifi=True))
+
+
+def test_ssid_and_process_name_are_html_escaped():
+    fmt = _io_fmt("wifi_ssid", "top_process")
+    r = Readings(wifi_ssid="A&B<C>", top_process=[("<b>x", 5.0)])
+    out = fmt.format_view(r, css="")
+    assert "&amp;" in out and "&lt;C&gt;" in out and "&lt;b&gt;x" in out
+    assert "<C>" not in out and "<b>x" not in out
+
+
+def _visible_width(html_text: str) -> int:
+    """Characters the widget actually shows: tags stripped, entities unescaped."""
+    import html as _html
+    import re
+    return len(_html.unescape(re.sub(r"<[^>]*>", "", html_text)))
+
+
+def test_escaped_ssid_keeps_the_row_width():
+    fmt = _io_fmt("wifi_ssid")
+    plain = fmt.format_view(Readings(wifi_ssid="ABCDE"), css="")
+    markup = fmt.format_view(Readings(wifi_ssid="A&B<C>"), css="")
+    assert _visible_width(plain) == _visible_width(markup)
+
+
 # ── _fmt_perc ────────────────────────────────────────────────────────────────
 
 def test_fmt_perc_keeps_the_percent_sign_at_100():

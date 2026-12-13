@@ -39,6 +39,11 @@ systemctl --user status pirostats
 journalctl --user -u pirostats -f
 ```
 
+`main` is this fork's line and the only branch that ships. `upstream` is a
+fetch-only remote (the original PiroStats) — keep it for cherry-picking an
+occasional fix, never push to it; nothing of upstream is vendored into the tree,
+it is only shared history.
+
 Run everything from the repo root; `./pirostats` prepends `src/` to `sys.path`, so there is no package install step in dev. `config.py`/`daemon.py` resolve `config/config.toml` relative to `__file__`, so the repo can live anywhere.
 
 No build step — pure Python 3.11+ (stdlib `tomllib`), the test suite is the gate. Two of its checks shell out to optional dev tools and **skip when the tool is absent**, so a bare checkout still runs everything else: `vulture` (dead-code gate) and `ruff` (lint gate, config in `ruff.toml`). Both are run as tests, so `python3 -m pytest tests/` covers them — see Testing notes. `pacman -S vulture ruff` / `pip install vulture ruff`.

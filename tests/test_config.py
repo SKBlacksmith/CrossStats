@@ -141,6 +141,16 @@ def test_parse_view_layout_order_add_appends_section():
     assert [sec.key for sec in s.sections] == ["live", "extra"]
 
 
+def test_order_naming_a_missing_section_warns(tmp_path, capsys):
+    """A typo in `order` used to render an empty view silently."""
+    path = tmp_path / "config.toml"
+    path.write_text('[view]\norder = ["cpumem", "typo"]\n'
+                    '[view.cpumem]\nitems = ["cpu_usage"]\n')
+    cfg = load_config(path)
+    assert [sec.key for sec in cfg.view.sections] == ["cpumem"]
+    assert "names 'typo'" in capsys.readouterr().err
+
+
 def test_legacy_section_names_are_read_and_warned(tmp_path, capsys):
     """A pre-2.0 config ([tooltip], [bar_tooltip]) still renders — an empty view
     would be the worst way to learn about a rename."""

@@ -3,6 +3,14 @@
 Versions are `X.Y.Z`: a patch is a fix or cosmetic pass, a minor adds
 functionality, a major removes or renames something you already depend on.
 
+## 2.0.1
+
+- An SSID, an interface name or a process name containing `&` or `<` is escaped
+  before it reaches the widget's HTML: such a name used to be read as markup and
+  ate the rest of its row.
+- A typo in `[view].order` (a section name with no matching table) now says so on
+  the daemon's log instead of quietly rendering an empty view.
+
 ## 2.0.0
 
 **The widget is desktop-only, and the panel is gone.**
