@@ -13,7 +13,10 @@
 		],
 		"BugReportUrl": "https://github.com/SKBlacksmith/CrossStats/issues",
 		"Category": "System Information",
-		"Description": "Cross Stats — a fork of PiroStats by Luca Forina (https://github.com/lucazade/pirostats): system stats in the panel and a paginated tooltip, rendered by the pirostats daemon, with interface-specific networking, WAN info and desktop-fit extensions.",
+		"Description": "Cross Stats — a fork of PiroStats by Luca Forina (https://github.com/lucazade/pirostats): a desktop-only system stats widget rendered by the pirostats daemon, with interface-specific networking, WAN info and desktop-fit extensions.",
+		"FormFactors": [
+			"desktop"
+		],
 		"Icon": "pirostats",
 		"Id": "com.github.lucazade.pirostats",
 		"License": "GPL-2.0-or-later",

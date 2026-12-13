@@ -60,7 +60,7 @@ order = ["cpumem", "drives", "gpu", "thermal", "batteries", "io", "system"]
 
 [tooltip.cpumem]
 title = "CPU & MEM"
-items = ["cpu_usage:braille_value", "mem_usage", "cpu_freq"]
+items = ["cpu_usage:braille_value", "mem_usage", "swap_usage", "cpu_freq"]
 
 [tooltip.drives]
 title = "DRIVES"

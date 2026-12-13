@@ -3,38 +3,27 @@
 	<kcfgfile name=""/>
 
 	<group name="General">
-		<!-- No interval / command / tooltipCommand / waitForCompletion here: the applet
-		     has no clock of its own. It watches the daemon's runtime directory and reads
-		     when the daemon writes, so the only rate is the daemon's poll_interval. The
-		     two `cat`s and the runtime path are derived in main.qml (`config.runtimeDir`)
-		     rather than defaulted here — $XDG_RUNTIME_DIR/pirostats isn't knowable when
-		     the package is built, and the daemon derives the same path independently. -->
+		<!-- Desktop-only widget: every key here is the desktop's. A panel placement
+		     is refused (see main.qml), so there are no panel sizes, alignment or
+		     fixed-size keys.
+		     No interval / command / waitForCompletion here: the applet has no clock
+		     of its own. It watches the daemon's runtime directory and reads when the
+		     daemon writes, so the only rate is the daemon's poll_interval. The `cat`
+		     and the runtime path are derived in main.qml (`config.runtimeDir`)
+		     rather than defaulted here — $XDG_RUNTIME_DIR/pirostats isn't knowable
+		     when the package is built, and the daemon derives the same path
+		     independently. -->
 		<!-- PiroStats defaults; override any of these in the Appearance page. The
 		     font is empty = the fixed-width font of the KDE font settings (the
 		     glyphs need a Nerd Font, which Qt picks as fallback if one is installed). -->
-		<entry name="fontSize" type="int">
-			<default>8</default>
-		</entry>
 		<entry name="fontFamily" type="string">
 			<default></default>
-		</entry>
-		<entry name="useTooltipFontSize" type="bool">
-			<default>true</default>
 		</entry>
 		<entry name="tooltipFontSize" type="int">
 			<default>11</default>
 		</entry>
-		<entry name="panelLineHeight" type="double">
-			<default>1.05</default>
-		</entry>
 		<entry name="tooltipLineHeight" type="double">
 			<default>1.05</default>
-		</entry>
-		<entry name="useTooltipWidth" type="bool">
-			<default>false</default>
-		</entry>
-		<entry name="tooltipWidth" type="int">
-			<default>420</default>
 		</entry>
 		<entry name="bold" type="bool">
 			<default>false</default>
@@ -45,50 +34,29 @@
 		<entry name="underline" type="bool">
 			<default>false</default>
 		</entry>
-		<entry name="textAlign" type="int">
-			<!-- Text.AlignLeft: 1 -->
-			<!-- Text.AlignHCenter: 4 -->
-			<!-- Text.AlignRight: 2  -->
-			<!-- Text.AlignJustify: 8  -->
-			<!-- PiroStats: centered by default (panel only; the tooltip is always
-			     left-aligned in the QML). -->
-			<default>4</default>
-		</entry>
-		<entry name="vertAlign" type="int">
-			<!-- Text.AlignTop: 32 -->
-			<!-- Text.AlignVCenter: 128 -->
-			<!-- Text.AlignBottom: 64  -->
-			<default>128</default>
-		</entry>
 		<entry name="textColor" type="string">
 			<default></default>
-		</entry>
-		<entry name="outlineColor" type="string">
-			<default></default>
-		</entry>
-		<entry name="showOutline" type="bool">
-			<default>false</default>
 		</entry>
 		<entry name="showBackground" type="bool">
 			<default>false</default>
 		</entry>
-		<!-- Desktop-only, used when showBackground is off (transparent widget on the
-		     wallpaper): the base text color, forced white or black for legibility.
-		     Threshold colors (warn/crit) are kept — see the recolor in main.qml. -->
+		<!-- Used when showBackground is off (transparent widget on the wallpaper):
+		     the base text color, forced white or black for legibility. Threshold
+		     colors (warn/crit) are kept — see the recolor in main.qml. -->
 		<entry name="desktopTextColor" type="string">
 			<default>#ffffff</default>
 		</entry>
-		<!-- Desktop-only, no-background mode: draw a halo around the glyphs for
-		     legibility on busy wallpapers, in desktopOutlineColor. -->
+		<!-- No-background mode: draw a halo around the glyphs for legibility on
+		     busy wallpapers, in desktopOutlineColor. -->
 		<entry name="desktopOutline" type="bool">
 			<default>false</default>
 		</entry>
 		<entry name="desktopOutlineColor" type="string">
 			<default>#000000</default>
 		</entry>
-		<!-- Desktop-only: keep the width the widget is given and have the daemon
-		     render the pages to it (geom form factor 3), instead of sizing the
-		     widget to its text and leaving the grid at a fixed column count. -->
+		<!-- Keep the width the widget is given and have the daemon render the pages
+		     to it (geom form factor 3), instead of sizing the widget to its text and
+		     leaving the grid at a fixed column count. -->
 		<entry name="desktopFit" type="bool">
 			<default>false</default>
 		</entry>
@@ -98,33 +66,14 @@
 		<entry name="desktopWidth" type="int">
 			<default>0</default>
 		</entry>
-		<!-- Absolute path to the system CLI: /usr/bin is always on the panel's
+		<!-- Absolute path to the system CLI: /usr/bin is always on the widget's
 		     PATH, and being explicit keeps it independent of the shell env. -->
-		<entry name="clickCommand" type="string">
-			<default>/usr/bin/pirostats click</default>
-		</entry>
 		<entry name="mousewheelUpCommand" type="string">
 			<default>/usr/bin/pirostats page prev</default>
 		</entry>
 		<entry name="mousewheelDownCommand" type="string">
 			<default>/usr/bin/pirostats page next</default>
 		</entry>
-		<entry name="useFixedWidth" type="bool">
-			<default>false</default>
-		</entry>
-		<entry name="fixedWidth" type="int">
-			<default>100</default>
-		</entry>
-		<entry name="useFixedHeight" type="bool">
-			<default>false</default>
-		</entry>
-		<entry name="fixedHeight" type="int">
-			<default>100</default>
-		</entry>
-		<entry name="replaceAllNewlines" type="bool">
-			<default>false</default>
-		</entry>
 	</group>
 
 </kcfg>
-

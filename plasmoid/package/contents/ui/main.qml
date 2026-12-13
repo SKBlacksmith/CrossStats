@@ -6,17 +6,18 @@ import Qt.labs.folderlistmodel
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
-import org.kde.plasma.components as PlasmaComponent
 import org.kde.plasma.plasma5support as Plasma5Support
 
 PlasmoidItem {
 	id: widget
-	// Planar form factor = the widget lives on the desktop (not the panel). Must
-	// live HERE, at the root: readOutputs() and the HoverHandler consult it, and
-	// pinItem's own onDesktop id is not resolvable from their scope (QML ids only
-	// span their own component; a cross-scope reference throws at runtime —
-	// ReferenceError spam every poll, freezing the widget after its first frame,
-	// 2026-10-26). Keep the expression in one place.
+
+	// Desktop-only. KDE has no metadata key that refuses a panel: an applet's
+	// `FormFactors` is matched against KRuntimePlatform, and libplasma clears
+	// that list on a desktop session ("for now desktop always lists everything",
+	// pluginloader.cpp), so a panel placement can't be rejected up front. The
+	// refusal therefore lives here: any form factor but Planar gets a notice and
+	// no data feed (see compactRepresentation) — a panel slot shows why, instead
+	// of a widget that was never laid out for a panel.
 	readonly property bool onDesktop: plasmoid.formFactor === PlasmaCore.Types.Planar
 
 	// https://github.com/KDE/plasma-workspace/blob/master/dataengines/executable/executable.h
@@ -52,17 +53,13 @@ PlasmoidItem {
 	// and every later same-direction scroll is a no-op — the "wheel goes dead
 	// after a quick reverse" bug. A trailing shell comment (# n) makes each call
 	// a distinct source that runs and disconnects cleanly. Safe: the engine runs
-	// the command through a shell. Only fire-and-forget actions (click, paging)
-	// use this; the panel/tooltip cat commands must keep their stable source
-	// names, which onExited matches on.
+	// the command through a shell. Only fire-and-forget actions (paging) use
+	// this; the tooltip cat keeps its stable source name, which onExited
+	// matches on.
 	property int execNonce: 0
 	function execOnce(cmd) {
 		if (cmd)
 			executable.exec(cmd + " # " + (++execNonce))
-	}
-
-	function performClick() {
-		execOnce(plasmoid.configuration.clickCommand)
 	}
 
 	function performMouseWheelUp() {
@@ -79,10 +76,10 @@ PlasmoidItem {
 	// until the events stop for wheelGestureGapMs — every event pushes that idle
 	// deadline out — so a long/continuous scroll is still ONE page, and paging
 	// again needs a fresh gesture (a brief pause, then scroll). This is the leading
-	// edge + idle-reset, not the old fixed-window debounce, which re-fired every
-	// window and paged continuously while you kept scrolling. Tune wheelGestureGapMs:
+	// edge + idle-reset, not a fixed-window debounce, which re-fired every window
+	// and paged continuously while you kept scrolling. Tune wheelGestureGapMs:
 	// longer groups more into one gesture (and lengthens the pause needed to page
-	// again); shorter splits a bursty flick sooner. Shared by panel + pinned popup.
+	// again); shorter splits a bursty flick sooner.
 	readonly property int wheelGestureGapMs: 200
 	property bool wheelInGesture: false
 	function wheelStep(delta) {
@@ -130,20 +127,13 @@ PlasmoidItem {
 			StandardPaths.writableLocation(StandardPaths.RuntimeLocation)
 				.toString().replace(/^file:\/\//, "") + "/pirostats"
 		readonly property url runtimeUrl: "file://" + runtimeDir
-		// Not knobs: these two cats and the geometry write below are the whole
-		// contract with the daemon, not commands anyone is meant to swap out.
-		readonly property string command: "cat " + runtimeDir + "/panel.html"
+		// Not a knob: this cat and the geometry write below are the whole contract
+		// with the daemon, not commands anyone is meant to swap out.
 		readonly property string tooltipCommand: "cat " + runtimeDir + "/tooltip.html"
-		readonly property string geomFile: runtimeDir + "/state/geom"
-		// Written by the desktop widget only (see pinItem.publishGeometry): the
-		// desktop's own usable width, glyph advance and fit flag — the panel never
-		// writes here, so the two publishers cannot clobber each other's file.
+		// Written by the widget: the desktop's own usable width, glyph advance and
+		// fit flag.
 		readonly property string desktopGeomFile: runtimeDir + "/state/geom-desktop"
-		readonly property bool clickEnabled: !!plasmoid.configuration.clickCommand
-		readonly property bool mousewheelEnabled: (plasmoid.configuration.mousewheelUpCommand || plasmoid.configuration.mousewheelDownCommand)
 		readonly property color textColor: plasmoid.configuration.textColor || Kirigami.Theme.textColor
-		readonly property color outlineColor: plasmoid.configuration.outlineColor || Kirigami.Theme.backgroundColor
-		readonly property bool showOutline: plasmoid.configuration.showOutline
 
 	}
 
@@ -259,13 +249,8 @@ PlasmoidItem {
 		return out
 	}
 
-	property string outputText: ''
+	// The daemon's full render: the whole widget body.
 	property string tooltipText: ''
-	// Whether the panel widget is currently hovered (the hover tooltip is shown).
-	// Set from the compact representation's HoverHandler (panelHover), which fires
-	// reliably on the first hover. readOutputs reads it (with `expanded`) as the gate
-	// on the tooltip's share of each watcher notification.
-	property bool tooltipHovered: false
 
 	// Desktop "no background" look: with the widget transparent on the wallpaper,
 	// the daemon's own base colors (grey labels, cyan titles, dark "good"/"active"
@@ -274,7 +259,7 @@ PlasmoidItem {
 	// It lands last inside the daemon's <style>, so at equal specificity it wins.
 	// Threshold classes (.warn/.crit/.deactive) and the colored bars are left out,
 	// so alerts keep their meaning. Plain values carry no color class and inherit
-	// the Text color instead (set on pinText), so this rule need not name them.
+	// the Text color instead (set on bodyText), so this rule need not name them.
 	function desktopRecolor(html, color) {
 		// The inactive pager dots (pages you haven't scrolled to) stay dimmer than
 		// the active one: the chosen text color blended halfway to mid-grey. Kept a
@@ -297,11 +282,7 @@ PlasmoidItem {
 
 	function formatOutputText(stdout) {
 		var formattedText = stdout
-
-		// Newlines
-		if (plasmoid.configuration.replaceAllNewlines) {
-			formattedText = formattedText.replace(/\n/g, ' ').trim()
-		} else if (formattedText.length >= 1 && formattedText[formattedText.length-1] == '\n') {
+		if (formattedText.length >= 1 && formattedText[formattedText.length-1] == '\n') {
 			formattedText = formattedText.substr(0, formattedText.length-1)
 		}
 
@@ -337,47 +318,29 @@ PlasmoidItem {
 	Connections {
 		target: executable
 		function onExited(cmd, exitCode, exitStatus, stdout, stderr) {
-			// Match by prefix: the tooltip/paging commands carry a " # <nonce>"
-			// suffix (see execOnce) to dodge the DataSource's duplicate-source
-			// dropping. The two base commands cat different files, so neither is a
-			// prefix of the other.
-			var isPanel = config.command !== "" && cmd.indexOf(config.command) === 0
-			var isTooltip = config.tooltipCommand !== "" && cmd.indexOf(config.tooltipCommand) === 0
-			if (isPanel || isTooltip) {
-				var formattedText = formatOutputText(stdout)
-
-				// console.log('[pirostats]', 'stdout', JSON.stringify(stdout))
-				// console.log('[pirostats]', 'format', JSON.stringify(formattedText))
-
-				if (isPanel) {
-					widget.outputText = formattedText
-				} else if (isTooltip) {
-					widget.tooltipText = formattedText
-				}
+			// Match by prefix: the paging commands carry a " # <nonce>" suffix
+			// (see execOnce) to dodge the DataSource's duplicate-source dropping.
+			// The cat is the only source whose output we keep.
+			if (config.tooltipCommand !== "" && cmd.indexOf(config.tooltipCommand) === 0) {
+				widget.tooltipText = formatOutputText(stdout)
 			}
 		}
 	}
 
-	function runCommand() {
-		// console.log('[pirostats]', Date.now(), 'runCommand', config.command)
-		executable.exec(config.command)
+	function readTooltip() {
+		// Nothing to feed a panel slot: the refusal notice is the whole story there.
+		if (!widget.onDesktop)
+			return
+		executable.exec(config.tooltipCommand)
 	}
 
-	function runTooltipCommand() {
-		// Nonce it (execOnce) so a rapid re-cat is never dropped as a duplicate
-		// source: catching up after a page change fires several cats within a few
-		// hundred ms, and an identical-output cat could otherwise leave the source
-		// connected and swallow the next one. onExited matches by prefix.
-		execOnce(config.tooltipCommand)
-	}
-
-	// One clock, and it is not ours: the daemon's poll_interval. It writes panel.html
-	// and tooltip.html back to back on every poll, and we read on the notification
-	// rather than on a tick of our own — so a frame reaches the panel as soon as it
-	// exists, instead of aging up to a poll first, and a poll_interval the applet
-	// never hears about can no longer alias against our own rate.
+	// One clock, and it is not ours: the daemon's poll_interval. It rewrites
+	// tooltip.html on every poll, and we read on the notification rather than on
+	// a tick of our own — so a frame reaches the widget as soon as it exists,
+	// instead of aging up to a poll first, and a poll_interval the applet never
+	// hears about can no longer alias against our own rate.
 	//
-	// Watching the DIRECTORY, not the files, is load-bearing: the daemon publishes by
+	// Watching the DIRECTORY, not the file, is load-bearing: the daemon publishes by
 	// writing a tmp and renaming over the target, which swaps the inode out from under
 	// any watch on the file itself. This is inotify (FolderListModel), not an mtime
 	// poll — verified to catch every write at a 700ms cadence, faster than mtime's 1s
@@ -391,27 +354,27 @@ PlasmoidItem {
 		// nameFilters picks the model's ROWS, it does not filter notifications: every
 		// write in the directory notifies every model watching it. That costs nothing
 		// here — the daemon writes both files every poll anyway, so there is nothing
-		// to tell apart. One poll emits a handful of signals (two files, each with a
-		// rename-over tmp); the debounce collapses them into exactly one read.
+		// to tell apart. One poll emits a handful of signals (each file a rename-over
+		// tmp); the debounce collapses them into exactly one read.
 		onDataChanged: readDebounce.restart()
 		onRowsInserted: readDebounce.restart()
 	}
 
 	// Not a clock: no rate of its own, only a coalescing window. Restarted by every
 	// notification, so it fires once the directory has been quiet for 50ms — i.e.
-	// once per poll, after the last rename, with both files complete on disk.
+	// once per poll, after the last rename, with the file complete on disk.
 	Timer {
 		id: readDebounce
 		interval: 50
-		onTriggered: widget.readOutputs()
+		onTriggered: widget.readTooltip()
 	}
 
 	// Boot-race recovery. The daemon's systemd unit is ordered After=graphical-
 	// session.target, i.e. after plasmashell, so at login the runtime directory
 	// usually does not exist yet when this applet loads. A FolderListModel pointed
 	// at a missing directory never attaches its inotify watch and never notices the
-	// directory being created and filled later — so the panel stays blank until the
-	// widget is removed and re-added (reported as "blank on every reboot"). Until the
+	// directory being created and filled later — so the widget stays blank until it
+	// is removed and re-added (reported as "blank on every reboot"). Until the
 	// first frame arrives, re-point the watcher (re-assigning folder forces a fresh
 	// scan and a fresh watch now that the directory may exist, exactly what remove/
 	// re-add does by hand) and re-cat. The `running` binding stops it on its own the
@@ -420,362 +383,33 @@ PlasmoidItem {
 		id: bootstrap
 		interval: 1000
 		repeat: true
-		running: widget.outputText === ""
+		running: widget.tooltipText === ""
 		onTriggered: {
 			outputWatcher.folder = ""
 			outputWatcher.folder = config.runtimeUrl
-			widget.runCommand()
+			widget.readTooltip()
 		}
 	}
 
-	function readOutputs() {
-		widget.runCommand()
-		// The tooltip read stays lazy — the panel's is not. Qt reparses and relays out
-		// the tooltip's RichText on every text change, so re-reading it while nobody is
-		// looking is work for no one. There is no catching up to do when a hover starts:
-		// the daemon renders every poll regardless, so the file is always fresh.
-		// Desktop widget (Planar): Plasma keeps `expanded === true` permanently
-		// after the first interaction, so a bare expanded-gate here re-cats the
-		// tooltip every poll — and runTooltipCommand() nonces each cat, so that
-		// is a NEW DataSource source string (a permanent property in the
-		// DataSource's dynamic meta-object, never removed) every 1.5 s. Hours of
-		// that burned plasmashell CPU in QMetaObjectBuilder::toMetaObject →
-		// QMetaStringTable::enter (12%+ of a core after a day; perf-confirmed
-		// 2026-10-26). The reads themselves are necessary — the desktop rep
-		// renders tooltipText — so the desktop branch below keeps the cadence
-		// and drops only the nonce; the popup keeps its own live refresh too.
-		if (widget.onDesktop) {
-			// The desktop full rep renders tooltipText (the rich layout), so it
-			// needs a tooltip read EVERY poll - that was the load-bearing half of
-			// the old `expanded` gate on Planar widgets, where expanded is true
-			// forever. Do it with the STABLE source name, not execOnce: one read
-			// per poll can never race a still-connected source, and unlike the
-			// nonced cat it does not mint a new DataSource property every 1.5 s
-			// (that accumulation burned plasmashell in QMetaObjectBuilder/
-			// QMetaStringTable - see the churn investigation, 2026-10-26).
-			executable.exec(config.tooltipCommand)
-		} else if (widget.tooltipHovered || widget.expanded) {
-			// Panel/popup: reads are event-driven (hover, pinned popup), so keep
-			// the nonce that stops a rapid re-cat from being dropped as a duplicate.
-			widget.runTooltipCommand()
-		}
-	}
-
-	Component.onCompleted: {
-		// The watcher only speaks when the directory CHANGES, so without a read at load
-		// the panel would stay blank until the daemon's next poll. The tooltip seed also
-		// gives ToolTipArea.enabled something to be true about before the first hover —
-		// see tooltipArea below.
-		widget.runCommand()
-		widget.runTooltipCommand()
-	}
-
-	Plasmoid.onActivated: widget.performClick()
-
-	// Pinning (the full-representation popup) opens the tooltip gate: readOutputs
-	// keeps it live from here on, the same lazy refresh the hover gets. The read
-	// right now is what fills the popup before the first poll lands in it.
-	onExpandedChanged: {
-		if (widget.expanded)
-			widget.runTooltipCommand()
-	}
-
-	// The hover tooltip: our HTML content fed to the shell's own tooltip area
-	// (CompactApplet wraps the compact representation in a ToolTipArea bound to
-	// Plasmoid.toolTipItem). This replaces the default name/description tooltip
-	// and, being active only while !expanded, steps aside when the popup is
-	// pinned. Content is fetched lazily — only while the panel is hovered
-	// (panelHover), never on the panel's main tick.
-	toolTipItem: Item {
-		id: tooltipRoot
-		// Width from the hidden NoWrap twin, not tooltipText.contentWidth: block
-		// <div>s fill the given width, so contentWidth latches to the window and
-		// never shrinks. Height shrinks fine, so it comes from contentHeight. The
-		// padding is added back so the content's right/bottom edge isn't clipped;
-		// pinning Layout min=max=implicit forces Plasma's shared ToolTipDialog to
-		// follow the content size down as well as up.
-		implicitWidth: plasmoid.configuration.useTooltipWidth ? plasmoid.configuration.tooltipWidth : (ttMeasure.contentWidth + ttText.leftPadding + ttText.rightPadding)
-		implicitHeight: ttText.contentHeight + ttText.topPadding + ttText.bottomPadding
-		Layout.minimumWidth: implicitWidth
-		Layout.maximumWidth: implicitWidth
-		Layout.preferredWidth: implicitWidth
-		Layout.minimumHeight: implicitHeight
-		Layout.maximumHeight: implicitHeight
-		Layout.preferredHeight: implicitHeight
-
-		Text {
-			id: ttMeasure
-			visible: false
-			width: 1
-			text: widget.tooltipText
-			textFormat: Text.RichText
-			wrapMode: Text.NoWrap
-			elide: Text.ElideNone
-			font.pointSize: plasmoid.configuration.useTooltipFontSize ? plasmoid.configuration.tooltipFontSize : plasmoid.configuration.fontSize
-			font.family: widget.textFamily
-			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
-			font.italic: plasmoid.configuration.italic
-			font.underline: plasmoid.configuration.underline
-			fontSizeMode: Text.FixedSize
-		}
-
-		Text {
-			id: ttText
-			anchors.fill: parent
-			text: widget.tooltipText
-			textFormat: Text.RichText
-			color: config.textColor
-			horizontalAlignment: Text.AlignLeft
-			wrapMode: Text.NoWrap
-			elide: Text.ElideNone
-			font.pointSize: plasmoid.configuration.useTooltipFontSize ? plasmoid.configuration.tooltipFontSize : plasmoid.configuration.fontSize
-			font.family: widget.textFamily
-			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
-			font.italic: plasmoid.configuration.italic
-			font.underline: plasmoid.configuration.underline
-			fontSizeMode: Text.FixedSize
-			leftPadding: 8
-			rightPadding: 8
-			topPadding: 8
-			bottomPadding: 8
-			lineHeight: plasmoid.configuration.tooltipLineHeight
-			lineHeightMode: Text.ProportionalHeight
-			linkColor: Kirigami.Theme.linkColor
-			onLinkActivated: Qt.openUrlExternally(link)
-		}
-	}
+	Component.onCompleted: widget.readTooltip()
 
 	// Plasma's own widget background, on when showBackground is set (the desktop
 	// "with background" look); off leaves the widget transparent on the wallpaper
 	// (the "conky" look, where legibility comes from the forced text color in
-	// pinText). In a panel the panel supplies the background regardless.
+	// bodyText).
 	Plasmoid.backgroundHints: plasmoid.configuration.showBackground ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
 
-	// The pinned popup (middle-click) is the only way this applet expands, and it
-	// is dismissed the same way — middle-click again. Keep it open when it loses
-	// focus (a click elsewhere) instead of Plasma's default auto-hide, so it can
-	// stay parked while you work in another window and watch the live pages.
-	hideOnWindowDeactivate: false
-
-	compactRepresentation: Item {
-		id: panelItem
-
-		readonly property bool isHorizontal: plasmoid.formFactor == PlasmaCore.Types.Horizontal
-		readonly property bool isVertical: plasmoid.formFactor == PlasmaCore.Types.Vertical
-		readonly property bool isInPanel: isHorizontal || isVertical
-		readonly property bool isOnDesktop: !isInPanel
-
-		// pirostats: republish the geometry when the panel orientation changes.
-		// output.width can change (and trigger publishGeometry) BEFORE isVertical
-		// updates, leaving a stale orientation flag in the file; this guarantees a
-		// republish with the correct value once the orientation settles.
-		onIsVerticalChanged: output.publishGeometry()
-
-		readonly property int itemWidth: {
-			if (isOnDesktop) {
-				return Math.ceil(output.contentWidth)
-			} else if (isHorizontal && plasmoid.configuration.useFixedWidth) {
-				return plasmoid.configuration.fixedWidth * Kirigami.Units.devicePixelRatio
-			} else { // isHorizontal || isVertical
-				return Math.ceil(output.implicitWidth)
-			}
-		}
-		Layout.minimumWidth: isHorizontal ? itemWidth : -1
-		Layout.fillWidth: isVertical
-		Layout.preferredWidth: itemWidth // Panel widget default
-		// width: itemWidth // Desktop widget default
-		// onItemWidthChanged: console.log('itemWidth', itemWidth, 'implicitWidth', output.implicitWidth, 'contentWidth', output.contentWidth)
-
-		readonly property int itemHeight: {
-			if (isOnDesktop) {
-				return Math.ceil(output.contentHeight)
-			} else if (isVertical && plasmoid.configuration.useFixedHeight) {
-				return plasmoid.configuration.fixedHeight * Kirigami.Units.devicePixelRatio
-			} else { // isHorizontal || isVertical
-				return Math.ceil(output.implicitHeight)
-			}
-		}
-		Layout.minimumHeight: isVertical ? itemHeight : -1
-		Layout.fillHeight: isHorizontal
-		Layout.preferredHeight: itemHeight // Panel widget default
-		// height: itemHeight // Desktop widget default
-		// onItemHeightChanged: console.log('itemHeight', itemHeight, 'implicitHeight', output.implicitHeight, 'contentHeight', output.contentHeight)
-
-
-		// Drive the tooltip's lazy refresh off the panel-widget hover. This is
-		// the reliable "the hover tooltip is (about to be) shown" signal: the
-		// shell shows its ToolTipArea while the pointer is over the compact
-		// representation, and HoverHandler.hovered flips on the FIRST hover too.
-		// Relying on toolTipItem.onVisibleChanged alone missed that first show
-		// (the item is created visible=true, so the dialog displaying it produced
-		// no visible-change edge) — the tooltip stayed frozen on the first hover
-		// until you left and re-entered. See readOutputs for the why of lazy.
-		HoverHandler {
-			id: panelHover
-			onHoveredChanged: {
-				// Same Planar caveat as in readOutputs: expanded is permanently true
-				// on the desktop widget, so the bare guard would make tooltipHovered
-				// unreachable there and the hover refresh (and the tooltip itself)
-				// dead. Only the pinned popup hands the refresh to onExpandedChanged.
-				if (widget.expanded && !widget.onDesktop)
-					return
-				// tooltipHovered IS the gate readOutputs consults; setting it is what
-				// opens and closes the tooltip's share of the watcher.
-				widget.tooltipHovered = hovered
-				if (hovered)
-					widget.runTooltipCommand()   // show the current frame, don't wait for the next
-			}
-		}
-
-		// Note MouseArea is below the Text so
-		// that we don't eat the link clicks.
-		MouseArea {
-			id: mouseArea
-			anchors.fill: parent
-			hoverEnabled: config.clickEnabled
-
-			cursorShape: output.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
-
-			// Middle-click pins the tooltip: it toggles the full representation,
-			// a persistent popup showing the same tooltipText. Left-click still
-			// runs the configured click command; the wheel still pages.
-			acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-			onClicked: (mouse) => {
-				if (mouse.button === Qt.MiddleButton)
-					widget.expanded = !widget.expanded
-				else
-					widget.performClick()
-			}
-
-			// One page per notch — see widget.wheelStep.
-			onWheel: (wheel) => {
-				wheel.accepted = true
-				widget.wheelStep(wheel.angleDelta.y || wheel.angleDelta.x)
-			}
-		}
-
-		Text {
-			id: output
-			width: parent.width
-			height: parent.height
-
-			text: widget.outputText
-			textFormat: Text.RichText
-
-			// pirostats: publish the panel's real geometry (the Text's usable width
-			// in px, the real advance of one mono glyph in px, orientation) to a
-			// file the daemon reads to auto-fit the bar and width, without guessing
-			// DPI or margins. advanceWidth via TextMetrics because with font.pointSize
-			// the resolved pixelSize isn't readable. Reuses the widget's DataSource
-			// for the shell-out; updates on a width change (panel resize) or font
-			// change (glyph advance change).
-			TextMetrics {
-				id: glyphMetrics
-				font: output.font
-				text: "██████████"   // 10 mono blocks
-				onAdvanceWidthChanged: output.publishGeometry()
-			}
-			// Same advance but at the tooltip font (separate pointSize): the daemon
-			// uses it to size the graphs-page PNGs to the tooltip text's real width,
-			// without guessing DPI.
-			TextMetrics {
-				id: tooltipGlyphMetrics
-				font.family: output.font.family
-				font.pointSize: plasmoid.configuration.useTooltipFontSize ? plasmoid.configuration.tooltipFontSize : output.font.pointSize
-				text: "██████████"   // 10 mono blocks
-				onAdvanceWidthChanged: output.publishGeometry()
-			}
-			function publishGeometry() {
-				if (output.width > 0 && glyphMetrics.advanceWidth > 0) {
-					// mkdir -p: we can publish before the daemon has ever run, and the
-					// geometry lives in the runtime tree's state/ subdirectory — out of
-					// the watched directory, since it churns on every panel resize and
-					// has nothing to show. Already a shell (the redirect), so the mkdir
-					// costs no extra process.
-					executable.exec(
-						"sh -c 'mkdir -p " + config.runtimeDir + "/state && "
-						+ "printf \"%s %s %s %s\\n\" " + output.width + " "
-						+ (glyphMetrics.advanceWidth / 10) + " "
-						+ (panelItem.isVertical ? 1 : 0) + " "
-						+ (tooltipGlyphMetrics.advanceWidth / 10)
-						+ " > " + config.geomFile + "'")
-				}
-			}
-			// A drag is a resize too: remember where it ended, so the width survives
-		// restarts and the layout stops re-deriving it from the text.
-		Timer {
-			id: widthSave
-			interval: 800
-			onTriggered: {
-				if (pinItem.fitWidth && pinItem.width > 0)
-					plasmoid.configuration.desktopWidth = Math.round(pinItem.width)
-			}
-		}
-		onWidthChanged: {
-			publishGeometry()
-			if (fitWidth)
-				widthSave.restart()
-		}
-			Component.onCompleted: publishGeometry()
-
-			color: config.textColor
-			style: config.showOutline ? Text.Outline : Text.Normal
-			styleColor: config.outlineColor
-
-			linkColor: Kirigami.Theme.linkColor
-			onLinkActivated: Qt.openUrlExternally(link)
-
-			font.pointSize: plasmoid.configuration.fontSize
-			font.family: widget.textFamily
-			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
-			font.italic: plasmoid.configuration.italic
-			font.underline: plasmoid.configuration.underline
-			fontSizeMode: Text.FixedSize
-			horizontalAlignment: plasmoid.configuration.textAlign
-			verticalAlignment: plasmoid.configuration.vertAlign
-			lineHeight: plasmoid.configuration.panelLineHeight
-			lineHeightMode: Text.ProportionalHeight
-
-			property bool isFixedWidth: {
-				if (plasmoid.formFactor == PlasmaCore.Types.Planar) { // Desktop Widget
-					return true
-				} else if (plasmoid.formFactor == PlasmaCore.Types.Horizontal) {
-					return plasmoid.configuration.useFixedWidth
-				} else if (plasmoid.formFactor == PlasmaCore.Types.Vertical) {
-					return true
-				} else {
-					return false
-				}
-			}
-			elide: Text.ElideRight
-			wrapMode: isFixedWidth ? Text.Wrap : Text.NoWrap
-		}
-
-	}
-
-	// pirostats: the pinned tooltip. Middle-click on the panel toggles this
-	// popup; it renders the same tooltipText as the hover tooltip but persists
-	// (Plasma keeps a full representation up until you click away or toggle it),
-	// so you can watch the graphs live. Page it by scrolling the PANEL while it's
-	// up (the popup follows); scrolling the popup itself is intentionally inert.
-	activationTogglesExpanded: false   // left-click runs the click command, not expand
-
+	// The widget itself. On a Planar applet the full representation IS the widget:
+	// there is no compact form and no popup, so this is the only view that renders.
 	fullRepresentation: Item {
-		id: pinItem
-		// Size the popup to the tooltip content, same trick as the hover tooltip:
-		// a hidden NoWrap twin gives the natural width (the visible RichText's
-		// block <div>s otherwise fill and latch to the popup width). Plain
-		// content-fit: paging is done on the PANEL (a stable surface), never on
-		// the popup, so the popup never resizes out from under the cursor and can
-		// simply follow the content of whatever page the panel selected.
-		readonly property int contentWidth: pinMeasure.contentWidth + pinText.leftPadding + pinText.rightPadding
+		id: body
+		// Size to the content; "Fill the widget width" (desktopFit) keeps the width
+		// Plasma gives the widget instead of snapping back to the text, and
+		// publishes fit=1 so the daemon renders the pages to it (see
+		// config._apply_desktop_width).
+		readonly property int contentWidth: bodyMeasure.contentWidth + bodyText.leftPadding + bodyText.rightPadding
 
-		// Desktop fit mode ("Fill the widget width" in the Appearance page): keep
-		// the width Plasma gives the widget instead of snapping back to the text,
-		// and publish form factor 3 so the daemon renders the pages to it (see
-		// config._apply_desktop_width). The popup from a panel never fits: it must
-		// keep sizing itself to the tooltip content.
-		readonly property bool fitWidth: onDesktop && plasmoid.configuration.desktopFit
+		readonly property bool fitWidth: widget.onDesktop && plasmoid.configuration.desktopFit
 
 		// Plasma hands a desktop widget no resize handle, and a Layout-driven item
 		// ignores the frame it is given, so the width is set here: "Width, px" in
@@ -786,39 +420,36 @@ PlasmoidItem {
 		Layout.minimumWidth: fitWidth ? 1 : contentWidth
 		Layout.maximumWidth: fitWidth ? 100000 : contentWidth
 		Layout.preferredWidth: fitWidth ? wantedWidth : contentWidth
-		Layout.minimumHeight: fitWidth ? 1 : pinText.contentHeight + pinText.topPadding + pinText.bottomPadding
-		Layout.maximumHeight: fitWidth ? 100000 : pinText.contentHeight + pinText.topPadding + pinText.bottomPadding
-		Layout.preferredHeight: fitWidth ? Math.max(pinText.height, 1)
-		                              : pinText.contentHeight + pinText.topPadding + pinText.bottomPadding
+		Layout.minimumHeight: fitWidth ? 1 : bodyText.contentHeight + bodyText.topPadding + bodyText.bottomPadding
+		Layout.maximumHeight: fitWidth ? 100000 : bodyText.contentHeight + bodyText.topPadding + bodyText.bottomPadding
+		Layout.preferredHeight: fitWidth ? Math.max(bodyText.height, 1)
+		                              : bodyText.contentHeight + bodyText.topPadding + bodyText.bottomPadding
 
 		// The daemon's fit must follow the widget's real width, not the other way
 		// round; this metric gives it the glyph advance at the widget's own font
 		// (the one the text — and so the graphs page — is actually drawn with).
 		TextMetrics {
-			id: pinGlyphMetrics
-			font: pinText.font
+			id: bodyGlyphMetrics
+			font: bodyText.font
 			text: "██████████"
-			onAdvanceWidthChanged: pinItem.publishGeometry()
+			onAdvanceWidthChanged: body.publishGeometry()
 		}
-		// The desktop widget publishes its own geometry to state/geom-desktop:
-		// usable is the text area inside the padding, the advance is the real
-		// glyph advance at the widget's own font, and the fit flag says whether
-		// the widget holds that width ([display].desktop_fit) or sizes itself to
-		// the content. The panel and its pinned popup never publish here — the
-		// panel does it from its own representation into state/geom.
+		// The widget publishes its own geometry to state/geom-desktop: usable is
+		// the text area inside the padding, the advance is the real glyph advance
+		// at the widget's own font, and the fit flag says whether the widget holds
+		// that width ([display].desktop_fit) or sizes itself to the content.
 		property string lastGeom: ""
 		property int geomNonce: 0
 		function publishGeometry() {
-			// Only panels' popups must stay out: on a Planar widget the full
-			// representation IS the widget, and plasma keeps `expanded` true for it
-			// after the first interaction — guarding on that froze the geometry.
-			if (!onDesktop)
+			// A panel slot never renders this item, but the guard costs nothing and
+			// keeps a forced panel placement from publishing a bogus geometry.
+			if (!widget.onDesktop)
 				return
-			var usable = pinText.width - pinText.leftPadding - pinText.rightPadding
-			if (usable <= 0 || pinGlyphMetrics.advanceWidth <= 0)
+			var usable = bodyText.width - bodyText.leftPadding - bodyText.rightPadding
+			if (usable <= 0 || bodyGlyphMetrics.advanceWidth <= 0)
 				return
-			var line = usable + " " + (pinGlyphMetrics.advanceWidth / 10) + " "
-				+ (pinItem.fitWidth ? 1 : 0)
+			var line = usable + " " + (bodyGlyphMetrics.advanceWidth / 10) + " "
+				+ (body.fitWidth ? 1 : 0)
 			if (line === lastGeom)
 				return
 			lastGeom = line
@@ -834,7 +465,7 @@ PlasmoidItem {
 		// a stale geometry must never keep driving the daemon after the widget
 		// is gone.
 		Component.onDestruction: {
-			if (onDesktop)
+			if (widget.onDesktop)
 				executable.exec("rm -f " + config.desktopGeomFile)
 		}
 		// A drag is a resize too: remember where it ended, so the width survives
@@ -843,8 +474,8 @@ PlasmoidItem {
 			id: widthSave
 			interval: 800
 			onTriggered: {
-				if (pinItem.fitWidth && pinItem.width > 0)
-					plasmoid.configuration.desktopWidth = Math.round(pinItem.width)
+				if (body.fitWidth && body.width > 0)
+					plasmoid.configuration.desktopWidth = Math.round(body.width)
 			}
 		}
 		onWidthChanged: {
@@ -860,57 +491,41 @@ PlasmoidItem {
 		// nothing changed).
 		Connections {
 			target: plasmoid.configuration
-			function onDesktopFitChanged() { pinItem.publishGeometry() }
-			function onFontSizeChanged() { pinItem.publishGeometry() }
-			function onTooltipFontSizeChanged() { pinItem.publishGeometry() }
-			function onFontFamilyChanged() { pinItem.publishGeometry() }
-			function onDesktopWidthChanged() { pinItem.publishGeometry() }
+			function onDesktopFitChanged() { body.publishGeometry() }
+			function onTooltipFontSizeChanged() { body.publishGeometry() }
+			function onFontFamilyChanged() { body.publishGeometry() }
+			function onDesktopWidthChanged() { body.publishGeometry() }
 		}
 		// Safety net: the width can change without a signal reaching this item (a
-		// container relayout, a font switch, the popup closing). publishGeometry is
-		// a no-op when the line is unchanged, so a cheap poll costs nothing.
+		// container relayout, a font switch). publishGeometry is a no-op when the
+		// line is unchanged, so a cheap poll costs nothing.
 		Timer {
 			interval: 1000
-			running: pinItem.onDesktop
+			running: widget.onDesktop
 			repeat: true
-			onTriggered: pinItem.publishGeometry()
+			onTriggered: body.publishGeometry()
 		}
-
-		// This same full representation serves two very different contexts: inline
-		// on the desktop (the widget itself) and the pinned popup from a panel. The
-		// desktop-only behaviors below (its own background, outlined text, wheel
-		// paging) key off this — the popup keeps Plasma's dialog background and the
-		// panel drives its paging.
-		readonly property bool onDesktop: plasmoid.formFactor === PlasmaCore.Types.Planar
 
 		MouseArea {
 			anchors.fill: parent
-			acceptedButtons: Qt.MiddleButton
-			onClicked: widget.expanded = false   // middle-click again un-pins
-			// Wheel paging is enabled ONLY on the desktop, where this full
-			// representation IS the widget and there's no panel to page from. In
-			// the pinned popup it stays inert: scrolling would resize the popup out
-			// from under the cursor on a shorter page (a stick, glitchy on resize),
-			// so there you page from the panel and the popup follows. On the desktop
-			// the widget is inline — a resize just regrows it in place, no popup to
-			// lose focus.
+			acceptedButtons: Qt.NoButton
+			// Paging: the wheel turns the daemon's page counter; the popup that used
+			// to follow it is gone, so the widget regrows in place.
 			onWheel: (wheel) => {
-				if (!pinItem.onDesktop)
-					return
 				wheel.accepted = true
 				widget.wheelStep(wheel.angleDelta.y || wheel.angleDelta.x)
 			}
 		}
 
 		Text {
-			id: pinMeasure
+			id: bodyMeasure
 			visible: false
 			width: 1
 			text: widget.tooltipText
 			textFormat: Text.RichText
 			wrapMode: Text.NoWrap
 			elide: Text.ElideNone
-			font.pointSize: (onDesktop || plasmoid.configuration.useTooltipFontSize) ? plasmoid.configuration.tooltipFontSize : plasmoid.configuration.fontSize
+			font.pointSize: plasmoid.configuration.tooltipFontSize
 			font.family: widget.textFamily
 			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
 			font.italic: plasmoid.configuration.italic
@@ -919,13 +534,13 @@ PlasmoidItem {
 		}
 
 		Text {
-			id: pinText
+			id: bodyText
 			anchors.fill: parent
-			// In the transparent desktop mode, force the base text color (plain
-			// values inherit this Text color) and recolor the classed base text via
-			// the injected CSS rule; thresholds stay untouched. Elsewhere (panel
-			// popup, or desktop with a background) the daemon's own colors stand.
-			readonly property bool conkyMode: pinItem.onDesktop && !plasmoid.configuration.showBackground
+			// In the transparent mode, force the base text color (plain values
+			// inherit this Text color) and recolor the classed base text via the
+			// injected CSS rule; thresholds stay untouched. With a background the
+			// daemon's own colors stand.
+			readonly property bool conkyMode: !plasmoid.configuration.showBackground
 			// Empty config means "default" (ColorField stores "" for its default),
 			// so fall back to the kcfg defaults here.
 			readonly property string txtColor: plasmoid.configuration.desktopTextColor || "#ffffff"
@@ -942,7 +557,7 @@ PlasmoidItem {
 			horizontalAlignment: Text.AlignLeft
 			wrapMode: Text.NoWrap
 			elide: Text.ElideNone
-			font.pointSize: (onDesktop || plasmoid.configuration.useTooltipFontSize) ? plasmoid.configuration.tooltipFontSize : plasmoid.configuration.fontSize
+			font.pointSize: plasmoid.configuration.tooltipFontSize
 			font.family: widget.textFamily
 			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
 			font.italic: plasmoid.configuration.italic
@@ -956,6 +571,24 @@ PlasmoidItem {
 			lineHeightMode: Text.ProportionalHeight
 			linkColor: Kirigami.Theme.linkColor
 			onLinkActivated: Qt.openUrlExternally(link)
+		}
+	}
+
+	// Shown only where the widget has no business: a panel or the system tray.
+	// The data feed is not started there (see readTooltip's callers, all gated on
+	// the desktop), so this is the whole panel-side rendering: a plain refusal
+	// instead of a widget that was designed for the desktop's room.
+	compactRepresentation: Item {
+		Layout.preferredWidth: notice.implicitWidth
+		Layout.preferredHeight: notice.implicitHeight
+		Layout.minimumWidth: notice.implicitWidth
+		Layout.minimumHeight: notice.implicitHeight
+		Text {
+			id: notice
+			anchors.centerIn: parent
+			text: i18n("Desktop only")
+			font.pointSize: Kirigami.Theme.defaultFont.pointSize
+			color: Kirigami.Theme.textColor
 		}
 	}
 }
