@@ -1,4 +1,10 @@
-from config import load_config
+import json
+
+import sensors
+from config import Config, load_config
+from formatter import PanelFormatter
+from registry import item_gate, render_item
+from sensors import HardwareInfo, Readings
 
 
 def test_wan_info_file_path_is_loaded_from_config(tmp_path):
@@ -10,9 +16,6 @@ def test_wan_info_file_path_is_loaded_from_config(tmp_path):
     assert cfg.wan_info.file == "/run/user/1000/pirostats/state/wan-info.json"
 
 
-import json
-
-import sensors
 
 
 def _wan_file(tmp_path, data):
@@ -67,11 +70,6 @@ def test_wan_geo_str_ignores_missing_fields():
 
 
 # ── render / gate wiring (registry) ──────────────────────────────────────────
-
-from config import Config
-from formatter import PanelFormatter
-from registry import item_gate, render_item
-from sensors import HardwareInfo, Readings
 
 
 def _bare_hw():

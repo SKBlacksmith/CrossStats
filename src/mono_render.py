@@ -1,9 +1,9 @@
 """
-Table-free monospace serializer for the tooltip and the vertical panel.
+Table-free monospace serializer for the view and the vertical panel.
 
 Qt Quick's *live* RichText engine re-runs full <table> column-balancing on
 every content change, super-linear in table size (measured — see the
-pirostats project memory). It bites hardest on the tooltip: while the popup
+pirostats project memory). It bites hardest on the view: while the popup
 is open and refreshing every poll, that cost dominated at ~20% plasmashell
 CPU. The vertical panel pays a much smaller version of the same tax every
 poll, 24/7 (fewer, smaller tables), so it's routed here too. The horizontal
@@ -186,7 +186,7 @@ def global_width_of(blocks: list[Block], min_width: int = 0) -> int:
     """The shared monospace column width render_blocks_monospace lays out to —
     the widest natural row, floored by min_width. Exposed so a caller can center
     a footer (the pager) within the same width the body was padded to, anchored
-    to the content instead of the (resize-laggy) tooltip box."""
+    to the content instead of the (resize-laggy) widget box."""
     width = min_width
     for block in blocks:
         widths = _col_widths(block)

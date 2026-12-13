@@ -1,8 +1,8 @@
 """
-Tooltip pages: the mouse wheel over the plasmoid cycles the tooltip through a
+View pages: the mouse wheel over the plasmoid cycles the view through a
 few pages. Page 0 is the normal full stats view (rendered by the formatter);
 the others are on-demand deep dives whose body is the text output of an external
-command (fastfetch, ps, ss) wrapped in the same tooltip shell.
+command (fastfetch, ps, ss) wrapped in the same view shell.
 
 State lives in a tiny file (see daemon.PAGE_FILE) written by `pirostats page
 next|prev` (the wheel commands) and read by the daemon loop each poll. The click
@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass
 
 # The plasmoid's formatOutputText converts SGR color escapes (\033[..m) to HTML
-# and is applied to the tooltip too, so we KEEP color codes and let the widget
+# and is applied to the view too, so we KEEP color codes and let the widget
 # render them. This only strips the noise around them: carriage returns and
 # non-SGR escapes (cursor moves, OSC) a pty run adds, which would show as litter.
 _STRIP = re.compile(
@@ -93,7 +93,7 @@ _cache: dict[str, tuple[float, str]] = {}
 
 def _run_command(page: Page) -> str:
     """Text output of the page's command, cached per its TTL. A missing binary
-    or a failure yields a short one-line message instead of an empty tooltip."""
+    or a failure yields a short one-line message instead of an empty view."""
     now = time.monotonic()
     if page.ttl > 0.0:
         hit = _cache.get(page.id)
@@ -221,7 +221,7 @@ def _format_connections(text: str, min_width: int = 0) -> tuple[str, int]:
     socket — the process and its local address:port — one per line, dropping
     ss's State/Recv-Q/Send-Q/Peer noise (State is always LISTEN, Peer always
     *:*). The process is green; a network-exposed bind (anything but loopback)
-    is flagged. Floors to min_width so the page matches the other tooltip pages.
+    is flagged. Floors to min_width so the page matches the other deep-dive pages.
     Returns (html, monospace width)."""
     rows: list[tuple[str, str, bool]] = []   # (process, local addr:port, inferred)
     for line in text.split("\n"):
@@ -290,7 +290,7 @@ def title_html(page: Page) -> str:
 def pager_html(idx: int, width: int, n: int) -> str:
     """A row of `n` dots, the active one (idx) lit. Centered on `width` (chars)
     with leading &nbsp; and LEFT-aligned — anchored to the content, not the
-    tooltip box, so it doesn't drift while Plasma lazily resizes the popup
+    widget box, so it doesn't drift while Plasma lazily resizes the popup
     (align="center" would recenter on every box-width change). Same monospace
     font as the body so the char padding lines up. Colors: `.pager .on/.off`.
     Returns "" when there's a single page (no deep-dive pages configured)."""

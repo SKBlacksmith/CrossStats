@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render a QML or HTML fragment with Qt's rich-text engine and save a PNG.
 
-Used to *see* the real render of the panel/tooltip — the same
+Used to *see* the real render of the panel/view — the same
 `Text { textFormat: Text.RichText }` Plasma draws internally — without opening
 a window: uses QQuickView.grabWindow(), which rasterizes offscreen
 synchronously (the exact same engine as the widget, unlike QTextDocument,
@@ -19,10 +19,10 @@ Usage:
     # QML: renders the file as-is (useful for test benches with several variants)
     QT_QPA_PLATFORM=offscreen python3 tools/qt_shot.py --qml bench.qml out.png
 
-    # Tooltip: --fit sizes the window to the content (as wide as in Plasma)
-    pirostats render --component tooltip --format html && \
+    # View: --fit sizes the window to the content (as wide as in Plasma)
+    pirostats render --component view --format html && \
         QT_QPA_PLATFORM=offscreen python3 tools/qt_shot.py \
-            --html /tmp/pirostats_render_tooltip.html out.png --fit --scale 2
+            --html /tmp/pirostats_render_view.html out.png --fit --scale 2
 
 Options: --width/--height (viewport, REAL size), --bg (#rrggbb, panel-like
 background), --font (family), --size (text size, --html), --point (interpret
@@ -30,12 +30,12 @@ background), --font (family), --size (text size, --html), --point (interpret
 (text inset), --lineheight, --scale (magnifier: renders at real size then
 upscales the PNG xN nearest-neighbor — faithful, doesn't stretch the layout),
 --fit (sizes the window to the content's NATURAL width/height instead of the
-viewport — essential for the tooltip, which in Plasma is as wide as its
+viewport — essential for the view, which in Plasma is as wide as its
 widest row, not as wide as --width).
 
 For a faithful preview of the vertical panel (as wide as the real strip, e.g.
 50px, plasmoid font in points): --width 50 --height 64 --point --size 8 --scale 8.
-For the tooltip instead: --fit --scale 2 (no --width, it's computed from the content).
+For the view instead: --fit --scale 2 (no --width, it's computed from the content).
 
 Requires PyQt6 (or adapt the imports to PySide6). QT_QPA_PLATFORM=offscreen
 avoids opening windows; grabWindow() still works.
@@ -62,7 +62,7 @@ from PyQt6.QtWidgets import QApplication
 # fills the viewport (constrained width, Text.Wrap) — right for the panel,
 # as wide as the real strip. With --fit instead there's no width constraint and
 # Text.NoWrap, so the Text takes its NATURAL width from the content
-# (implicitWidth/contentWidth) — like the tooltip popup in Plasma, which sizes
+# (implicitWidth/contentWidth) — like the view popup in Plasma, which sizes
 # itself to the widest row, not to a fixed viewport. The view is then shrunk to
 # that measurement (see main).
 _HTML_WRAPPER = """import QtQuick
@@ -119,7 +119,7 @@ def main() -> int:
                     help="magnifier: renders at real size, then upscales the PNG xN nearest-neighbor (faithful, doesn't stretch the layout)")
     ap.add_argument("--fit", action="store_true",
                     help="sizes the window to the content's NATURAL width/height "
-                         "instead of the viewport (--html only): makes the tooltip as wide as "
+                         "instead of the viewport (--html only): makes the view as wide as "
                          "in Plasma, not as wide as --width")
     args = ap.parse_args()
 

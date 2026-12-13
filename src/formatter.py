@@ -1,7 +1,7 @@
 """
 Output formatter: builds Row/Cell data (see render_model.py) for each enabled
 item, then serializes it to HTML — table-free monospace (mono_render) for the
-tooltip: table-free monospace
+view: table-free monospace
 horizontal panel (a single physical line). Color is a CSS class name, defined
 visually only in style-dark.css — this module never decides what a color
 looks like.
@@ -44,7 +44,7 @@ from sensors import BatterySys, BatteryPeriph, HardwareInfo, Readings, TOP_PROCE
 
 # Top-processes page column layout: PID | 2sp | COMMAND | 1sp | %CPU(4) | 1sp |
 # %MEM(5). _TOP_PROCESS_MIN_PID reserves a 6-digit PID so the width is stable; the
-# COMMAND column is elastic — it GROWS to fill the tooltip's canonical width (the
+# COMMAND column is elastic — it GROWS to fill the view's canonical width (the
 # main page can be wider), showing longer names, and never shrinks below its min.
 # _TOP_PROCESS_MIN_WIDTH (the all-columns-minimal width) is also the floor folded
 # into canonical_width, so a sparse main page can't leave the page wider than the
@@ -128,7 +128,7 @@ def _separator_size(name: str) -> Optional[str]:
 
 # Separator sizes ordered weak→strong, so collapsing a run of consecutive
 # separators can keep the largest gap (e.g. a section's trailing 'small' meeting
-# the tooltip's auto 'big' yields 'big').
+# the view's auto 'big' yields 'big').
 _SEP_RANK = {"small": 0, "big": 1}
 
 
@@ -167,39 +167,39 @@ class PanelFormatter:
         self._canonical_key: object = None
         self._canonical_cache = 0
 
-    def _wrap_tooltip(self, body: str, css: str, header: str = "", footer: str = "") -> str:
-        """The tooltip shell shared by the full view and the deep-dive pages:
-        the stylesheet plus a `.tooltip` div. `header` (the page title) leads and
+    def _wrap_view(self, body: str, css: str, header: str = "", footer: str = "") -> str:
+        """The view shell shared by the full view and the deep-dive pages:
+        the stylesheet plus a `.view` div. `header` (the page title) leads and
         `footer` (the pager row) trails, both inside the div so they inherit the
-        tooltip styling."""
+        view styling."""
         style = f"<style>{css}</style>" if css else ""
-        return f'{style}<div class="tooltip">{header}{body}{footer}</div>'
+        return f'{style}<div class="view">{header}{body}{footer}</div>'
 
     def format_page(self, inner: str, css: str = "", header: str = "", footer: str = "") -> str:
         """Wrap arbitrary inner HTML (a page's command output) in the same shell
-        as format_tooltip, so a deep-dive page inherits the tooltip look."""
-        return self._wrap_tooltip(inner, css, header, footer)
+        as format_view, so a deep-dive page inherits the view look."""
+        return self._wrap_view(inner, css, header, footer)
 
     def format_cpu_cores(self, r: Readings, css: str = "", header: str = "",
                          pager_fn: Optional[Callable[[int], str]] = None) -> str:
         """The cpu_cores page: one row per core — 'Core N:', a braille history
         spark (cpu gradient, same as the panel's cpu spark) and the current % —
-        one column, the spark stretched to fill the page to the main tooltip's
+        one column, the spark stretched to fill the page to the main view's
         floor width so no core row leaves an empty right margin. Hand-laid (not
         mono_render) since the spark sizing is bespoke; widths are in mono chars."""
         usage = r.cpu_core_usage
         if not usage:
-            return self._wrap_tooltip('<div class="page">cpu cores: no data yet</div>',
+            return self._wrap_view('<div class="page">cpu cores: no data yet</div>',
                                       css, header=header)
         hist    = r.cpu_core_history or []
         thr     = tuple(self._cfg.thresholds.cpu_usage)
         n       = len(usage)
         label_w = len(f"Core {n - 1}:")
         val_w   = 4
-        # Stretch the braille so the row exactly fills tooltip_width (the same
+        # Stretch the braille so the row exactly fills view_width (the same
         # width the other pages size to). None (width off) → the config length.
         # sensors over-provisions the per-core history so the longer spark has data.
-        min_w     = self._cfg.display.tooltip_width
+        min_w     = self._cfg.display.view_width
         braille_w = max(1, min_w - label_w - val_w - 2) if min_w > 0 else None
 
         def cell(i: int) -> str:
@@ -212,24 +212,24 @@ class PanelFormatter:
             return (f'{lbl}{spark}<span class="gap">&nbsp;</span>'
                     f'<span class="val {cls}">{"&nbsp;" * (val_w - len(val))}{val}</span>')
 
-        bw      = braille_w if braille_w is not None else self._cfg.braille_tooltip.cpu_braille_length
+        bw      = braille_w if braille_w is not None else self._cfg.braille.cpu_braille_length
         width   = (label_w + 1) + bw + 1 + val_w
         lines   = [cell(i) for i in range(n)]
         body    = '<div class="page">' + "<br>".join(lines) + "</div>"
         footer  = pager_fn(width) if pager_fn else ""
-        return self._wrap_tooltip(body, css, header=header, footer=footer)
+        return self._wrap_view(body, css, header=header, footer=footer)
 
     def format_top_process(self, r: Readings, css: str = "", header: str = "",
                            pager_fn: Optional[Callable[[int], str]] = None) -> str:
         """The top-processes page: PID (label color) · COMMAND (base color) ·
         %CPU and %MEM colored by the per-process top_process_cpu / top_process_mem
         thresholds (a CPU or memory hog stands out red). Fixed row count; the
-        COMMAND column is elastic — it grows to fill the tooltip's canonical width
-        (tooltip_width), so the page matches the — usually wider — main page
+        COMMAND column is elastic — it grows to fill the view's canonical width
+        (view_width), so the page matches the — usually wider — main page
         instead of sitting narrow, and longer names show when there's room."""
         rows = r.top_process_full
         if not rows:
-            return self._wrap_tooltip('<div class="page">top processes: no data yet</div>',
+            return self._wrap_view('<div class="page">top processes: no data yet</div>',
                                       css, header=header)
         cpu_thr = tuple(self._cfg.thresholds.top_process_cpu)
         mem_thr = tuple(self._cfg.thresholds.top_process_mem)
@@ -237,15 +237,15 @@ class PanelFormatter:
         # Reserve room for a 6-digit PID so the column width stays stable
         # regardless of the PIDs shown; grow only for the rare wider PID.
         pid_w   = max(_TOP_PROCESS_MIN_PID, *(len(str(pid)) for pid, *_ in shown))
-        # COMMAND fills whatever's left after the fixed columns at the tooltip's
-        # width, down to its minimum — so the page's total width equals the tooltip.
+        # COMMAND fills whatever's left after the fixed columns at the view's
+        # width, down to its minimum — so the page's total width equals the view.
         comm_w  = max(_TOP_PROCESS_COMM_MIN,
-                      self._cfg.display.tooltip_width - pid_w - _TOP_PROCESS_SIDE_COLS)
+                      self._cfg.display.view_width - pid_w - _TOP_PROCESS_SIDE_COLS)
 
         def field(text: str, w: int, cls: Optional[str] = None, right: bool = True) -> str:
             pad  = "&nbsp;" * max(0, w - len(text))
             body = html.escape(text)
-            if cls:                       # no class = the tooltip's base color
+            if cls:                       # no class = the view's base color
                 body = f'<span class="{cls}">{body}</span>'
             return pad + body if right else body + pad
 
@@ -266,12 +266,12 @@ class PanelFormatter:
                               None))     # COMMAND stays the base color
         body   = '<div class="page">' + "<br>".join(lines) + "</div>"
         footer = pager_fn(pid_w + comm_w + _TOP_PROCESS_SIDE_COLS) if pager_fn else ""
-        return self._wrap_tooltip(body, css, header=header, footer=footer)
+        return self._wrap_view(body, css, header=header, footer=footer)
 
     # Graph dimensions (px). Qt RichText honors only fixed px on <img>; the image
-    # is the widest element on the page, so its width sets the tooltip width. The
+    # is the widest element on the page, so its width sets the view width. The
     # width comes from cfg.pages.graph_width (derived from the main page's floor
-    # and the live tooltip glyph advance), so wheeling onto graphs doesn't resize
+    # and the live view's glyph advance), so wheeling onto graphs doesn't resize
     # the box. _GRAPH_LEFT_PAD reserves room for the baked y-axis labels ("100").
     _GRAPH_H = 84
     _GRAPH_LEFT_PAD = 18
@@ -318,7 +318,7 @@ class PanelFormatter:
 
         def legend(entries: list) -> str:
             """One entry per line (so a two-series legend doesn't widen the
-            tooltip past the graph), each optionally prefixed by a series-color
+            view past the graph), each optionally prefixed by a series-color
             dot mapping it to its line."""
             parts = []
             for color, lbl, val in entries:
@@ -371,12 +371,12 @@ class PanelFormatter:
         top_gap = '<div style="font-size:6px">&nbsp;</div>'
         spacer  = '<div style="font-size:16px">&nbsp;</div>'
         # Centre the pager over the column count the width was derived from
-        # (tooltip_width = graph_width / tooltip glyph advance), so the dots sit
+        # (view_width = graph_width / view's glyph advance), so the dots sit
         # under the chart like the other pages; a px/char estimate is the fallback
         # when the width isn't set.
-        cols    = cfg.display.tooltip_width or (w // 9)
+        cols    = cfg.display.view_width or (w // 9)
         footer  = pager_fn(cols) if pager_fn else ""
-        return self._wrap_tooltip(top_gap + spacer.join(blocks), css, header=header, footer=footer)
+        return self._wrap_view(top_gap + spacer.join(blocks), css, header=header, footer=footer)
 
     def canonical_width(self, r: Readings) -> int:
         """The view's width in monospace columns: the widest row it holds
@@ -390,7 +390,7 @@ class PanelFormatter:
         measure. Everything else (deep-dive pages' floor, the graphs PNG) sizes to
         this — there is no hand-set width.
 
-        Memoized: a full synthetic render is ~a tooltip build, but the result only
+        Memoized: a full synthetic render is ~a view build, but the result only
         moves with _canonical_sig (the disk mounts + totals, the net/wifi identity,
         RAM size), so on the common poll where none changed it's a dict-cheap sig
         compare, not a rebuild."""
@@ -413,25 +413,25 @@ class PanelFormatter:
             r.net_device, r.wifi_ssid, r.mem_total_gb,
         )
 
-    def format_tooltip(self, r: Readings, css: str = "", timings: Optional[dict[str, float]] = None,
+    def format_view(self, r: Readings, css: str = "", timings: Optional[dict[str, float]] = None,
                        pager_fn: Optional[Callable[[int], str]] = None) -> str:
         entries = self._build_entries(r, timings=timings)
         blocks = group_rows_into_blocks(entries)
         # Fully table-free: Qt Quick's live RichText engine re-balances <table>
         # columns on every content change, costing ~20% plasmashell CPU while
-        # the tooltip is open and refreshing (see mono_render / project
+        # the view is open and refreshing (see mono_render / project
         # memory). The values' shared right edge is &nbsp; padding to a global
         # width inside render_blocks_monospace. The 8px visual inset comes from
-        # the plasmoid QML (tooltipText padding), not a table here.
-        # min_width floors the global width so the tooltip doesn't visibly
+        # the plasmoid QML (viewText padding), not a table here.
+        # min_width floors the global width so the view doesn't visibly
         # narrow when wide rows are absent (e.g. the network lines at boot,
         # before the link is up); 0 = off. Panel path above is left unfloored.
-        min_width = self._cfg.display.tooltip_width
+        min_width = self._cfg.display.view_width
         body = render_blocks_monospace(blocks, min_width=min_width)
-        # The pager centers within the body's monospace width (not the tooltip
+        # The pager centers within the body's monospace width (not the view
         # box), so it doesn't slide while Plasma lazily resizes the popup.
         footer = pager_fn(global_width_of(blocks, min_width)) if pager_fn else ""
-        return self._wrap_tooltip(body, css, footer=footer)
+        return self._wrap_view(body, css, footer=footer)
 
     def _build_entries(
         self, r: Readings, timings: Optional[dict[str, float]] = None,
@@ -449,7 +449,7 @@ class PanelFormatter:
         Separator between two rendered sections.
 
         When `timings` is passed, records elapsed ms per item (used by the profiling subcommand)."""
-        surface = self._cfg.tooltip
+        surface = self._cfg.view
         entries: list[Row | Separator] = []
         any_section_rendered = False
 
@@ -473,7 +473,7 @@ class PanelFormatter:
             if any_section_rendered:
                 entries.append(Separator(size="big"))
             if section.title:
-                # The underline is the title's own text-decoration (.tooltip .title
+                # The underline is the title's own text-decoration (.view .title
                 # in the style sheet): it follows the text, never the width of the
                 # frame it is drawn in.
                 entries.append([Cell(text=section.title, css_class="title")])
@@ -540,11 +540,11 @@ class PanelFormatter:
         return ic.get(f"battery_sys_{level}", "")
 
     # Long auto-discovered mount basenames (e.g. 'bazzite-nvidia_fedora') would
-    # blow out the tooltip's label column; truncate with an ellipsis past this.
+    # blow out the view's label column; truncate with an ellipsis past this.
     _DISK_LABEL_MAX = 12
 
     # The two raw, otherwise-unbounded string fields on the full page — cap them
-    # so the tooltip width stays predictable (see canonical_width / tooltip_width).
+    # so the view width stays predictable (see canonical_width / view_width).
     # Middle ellipsis, not trailing: an SSID's or interface's
     # head and tail ('MyHome…-5GHz', 'br-1a…5e6f') identify it better than its
     # centre. The interface name is kernel-bounded at 15 (IFNAMSIZ) but usually
@@ -697,7 +697,7 @@ class PanelFormatter:
         )
 
     def _hd_temp_pair(self, r: Readings) -> list[Row]:
-        """Tooltip-only two-per-row variant of hd_temp: every disk's
+        """View-only two-per-row variant of hd_temp: every disk's
         temperature packed two per row (same grid as _disk_smart_pair, see
         _pair_grid) instead of one row each — meant for when there are many
         disks (4+). Same thresholds as hd_temp (thresholds.hd_temp), but
@@ -713,7 +713,7 @@ class PanelFormatter:
         )
 
     def _fan_speed_pair(self, r: Readings) -> list[Row]:
-        """Tooltip-only two-per-row variant of fan_speed: every fan's RPM
+        """View-only two-per-row variant of fan_speed: every fan's RPM
         packed two per row (same grid as _hd_temp_pair / _disk_smart_pair, see
         _pair_grid) instead of one row each. Dedicated glyph icons["fan_speed"].
         Number only (no "rpm"): repeating it in a pair row would crowd the row."""
@@ -805,7 +805,7 @@ class PanelFormatter:
         same threshold color as _wifi_signal, applied only to the % part via
         an inline span (the rest of the value cell has no color of its own).
         The SSID is middle-truncated to _SSID_MAX so a long name can't blow out
-        the tooltip width."""
+        the view width."""
         cfg = self._cfg
         label_cell = self._label_cell(Ident("wifi_ssid_signal", "value"))
         ssid = self._middle_ellipsis(r.wifi_ssid, self._SSID_MAX) if r.wifi_ssid else EMPTY_VALUE

@@ -74,7 +74,7 @@ def build_tree(root: Path) -> Path:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Render PiroStats with a fake AMD GPU")
-    ap.add_argument("--page", help="a tooltip deep-dive page (processes, graphs, …)")
+    ap.add_argument("--page", help="a view deep-dive page (processes, graphs, …)")
     ap.add_argument("--only-amd", action="store_true",
                     help="also hide this machine's real GPU, so AMD is the one the "
                          "graphs page and the history buffers pick")

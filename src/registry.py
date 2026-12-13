@@ -42,7 +42,7 @@ def _form_token(form: Form | None) -> str | None:
 # write the final two-axis class; exceptions that compose cells of a different
 # form (bar+history combos, DUO parts) build their own per-cell Idents.
 
-GroupFn = object  # (f, ident, r, tooltip) -> list[Row]
+GroupFn = object  # (f, ident, r, view) -> list[Row]
 
 
 def _historied(attr: str, thrf: str, hist: str, sparkname: str, bpref: str) -> dict:
@@ -75,7 +75,7 @@ for _pref, _attr, _hist, _spark in [
     for _form, _fn in _historied(_attr, _attr, _hist, _spark, _pref).items():
         _RENDER[(_attr, _form)] = _fn
 
-# mem_usage:value gains a GB used/total middle column (tooltip-only, like disks);
+# mem_usage:value gains a GB used/total middle column (view-only, like disks);
 # cpu has no GB, so this overrides only the mem VALUE form from the loop above.
 _RENDER[("mem_usage", Form.VALUE)] = row(
     label(), mem_space(_thr("mem_usage")), value("mem_usage", "%", _thr("mem_usage")))
@@ -212,7 +212,7 @@ def needed_capabilities(cfg) -> set[str]:
     metrics' `needs` plus the ones enabled notifications consume. cpu_usage/
     mem_usage have empty needs (always collected)."""
     caps: set[str] = set()
-    for token in cfg.tooltip.item_set():
+    for token in cfg.view.item_set():
         parsed = parse(token)
         if parsed:
             caps |= METRICS[parsed[0]].needs

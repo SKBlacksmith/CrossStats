@@ -6,7 +6,7 @@ an inotify watch on the HTML directory (a FolderListModel), so that directory
 must churn only when there is something new to show:
 
     <runtime>/            <- watched: the one HTML file, nothing else
-        tooltip.html
+        view.html
         state/            <- not watched: page counter, geometry, lock
             geom-desktop
             page
@@ -15,7 +15,7 @@ must churn only when there is something new to show:
 
 The state files change on every wheel notch and every widget resize; keeping
 them in a sibling means those writes never wake the watcher. The atomic-write
-tmp file (`tooltip.tmp`) does land in the watched directory — a rename-over has
+tmp file (`view.tmp`) does land in the watched directory — a rename-over has
 to stay on the same filesystem — but the applet's nameFilters keep it out of its
 model and its debounce collapses the extra notification.
 
@@ -47,7 +47,7 @@ STATE_DIR = RUNTIME_DIR / "state"
 
 # Read by the applet (cat). The applet builds this path itself from the same
 # runtime directory, so renaming it means updating its `runtimeDir` users.
-TOOLTIP_FILE = RUNTIME_DIR / "tooltip.html"
+VIEW_FILE = RUNTIME_DIR / "view.html"
 
 # Written by the applet only when it sits on the desktop:
 # "<usable_px> <glyph_adv_px> <fit 0|1>" — the text area's usable width, the real
@@ -55,7 +55,7 @@ TOOLTIP_FILE = RUNTIME_DIR / "tooltip.html"
 # ([display].desktop_fit) holds that width. Removed by the applet when the widget
 # goes away; tmpfs clears it at logout. Never cached.
 DESKTOP_GEOM_FILE = STATE_DIR / "geom-desktop"
-# Tooltip page counter, its wrap bound, and the flock that serializes concurrent
+# Page counter, its wrap bound, and the flock that serializes concurrent
 # wheel processes. See pagestate.
 PAGE_FILE = STATE_DIR / "page"
 NPAGES_FILE = STATE_DIR / "npages"

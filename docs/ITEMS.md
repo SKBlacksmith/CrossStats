@@ -47,7 +47,7 @@ both — `mem_usage:bar`, `mem_usage:spark`, … mirror `cpu_usage` exactly.
 | `hd_temp` | yes | Disk temperature (SMART), one row per drive. | `Disk Nvme:  31°C` |
 | `hd_temp:pair` | yes | The same, two drives per row to save space. | `Nvme: 31°C   Sda: 34°C` |
 | `disk_smart:pair` | yes | SMART health verdict per drive, two per row. | `Nvme: OK   Sda: OK` |
-| `disk_io` | yes | Read/write throughput of the main disk (adapts to orientation). | `Read: 0   Write: 4M` |
+| `disk_io` | yes | Read/write throughput of the main disk. | `Read: 0   Write: 4M` |
 
 ## GPU
 
@@ -94,7 +94,7 @@ three families costs nothing on a machine that has one of them. AMD reads plain
 
 | Token | In config | What it shows | Example row |
 | --- | --- | --- | --- |
-| `net_speed` | yes | Up/down throughput (adapts to orientation). By default the interface carrying the default route; with `[network].interfaces` set in the config, one Up/Down pair per configured interface, shown while the interface exists (even with the link down). | `Upload: 2K   Dload: 0` |
+| `net_speed` | yes | Up/down throughput. By default the interface carrying the default route; with `[network].interfaces` set in the config, one Up/Down pair per configured interface, shown while the interface exists (even with the link down). | `Upload: 2K   Dload: 0` |
 | `wifi_signal` | yes | Wi-Fi signal strength, %. | `Signal:  72%` |
 | `wifi_ant` | yes | Signal of every antenna on one row, dBm, each colored on its own. | `Antennas:  -61 / -53 dBm` |
 | `wifi_ant1` / `wifi_ant2` | yes | Signal of one antenna, dBm. `wifi_ant2` appears only on a radio with a second antenna. | `-61` |

@@ -1,8 +1,6 @@
 import io
 import json
-import time
 
-import pytest
 
 import wan_update
 from wan_update import _normalize, fetch, update, write

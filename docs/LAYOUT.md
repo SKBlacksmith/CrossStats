@@ -28,7 +28,7 @@ between blocks (the small or big separator `<div>`).
 ### 1 cell — `left` (section titles, standalone spark / bars)
 
 A section title is a single left-aligned cell; its underline is the title's own
-`text-decoration` (`.tooltip .title` in the style sheets), so it follows the text
+`text-decoration` (`.view .title` in the style sheets), so it follows the text
 and never the width of the frame the text is drawn in. (A full-width bar under
 the title was tried and dropped for that reason: it filled the frame, not the
 text, so a widget wider than its text showed rules longer than the columns.)
@@ -41,8 +41,8 @@ text, so a widget wider than its text showed rules longer than the columns.)
 ```
 
 Same single-cell shape: the inline bars (`*:bar`) and the history sparks
-(`*:spark`, `*:braille`). Size knobs in `[bar_tooltip]`/`[spark_tooltip]`/
-`[braille_tooltip]`, palette in `style-dark.css`.
+(`*:spark`, `*:braille`). Size knobs in `[bar]`/`[spark]`/
+`[braille]`, palette in `style-dark.css`.
 
 ### 2 cells — `rightval` (label + value, the most common case)
 
@@ -124,7 +124,7 @@ is distinct, across three levels:
 - **Irregular (exception functions)** — cases with their own logic (net/wifi
   joins, batteries, top_process) are explicit `PanelFormatter` methods in
   [formatter.py](../src/formatter.py), registered in the same dispatch table as
-  `(f, ident, r, tooltip) -> rows` functions. The bar/column/spark/braille
+  `(f, ident, r, view) -> rows` functions. The bar/spark/braille
   forms — the "own-skeleton" percentage encodings — live together in
   [traces.py](../src/traces.py) as free `(f, …)` functions of the same shape.
 - **Shared helpers** — when several irregular ones share the *same* layout
@@ -135,7 +135,7 @@ is distinct, across three levels:
 
 The boundary is deliberate: only **structural** duplication (the same layout
 logic repeated) is centralized, not legitimate variety. `traces.py` collapses
-the bar/column/spark/braille duplication onto one combined-row skeleton and one
+the bar/spark/braille duplication onto one combined-row skeleton and one
 standalone builder; the plain label+value rows stay as distinct methods — their
 logic is genuinely different, and a parametric helper would cost more clarity
 than it saves.

@@ -37,19 +37,19 @@ On top of that, ~150 ms of one-time imports, almost entirely
 cost paid once; irrelevant on a process that runs for hours.
 
 **Loop iteration** (`poll_interval = 1.5s`): ~1.5 ms of real work with a warm
-cache, then the loop sleeps the remaining ~1.5 s. Rendering (`format_tooltip`)
+cache, then the loop sleeps the remaining ~1.5 s. Rendering (`format_view`)
 is <1 ms; the atomic write is <1 ms. The whole cost is
 `collect()`, and within it a handful of I/O reads (see below).
 
-## Tooltip pages: cost only when shown
+## Deep-dive pages: cost only when shown
 
-The daemon writes the tooltip every poll regardless of hover (it can't know), but
-only the **active** page's body is built, so pages you're not on cost nothing.
-Per-page body-build cost (`pirostats profiling` → *TOOLTIP PAGES*, cold):
+The daemon writes the view every poll, but only the **active** page's body is
+built, so pages you're not on cost nothing.
+Per-page body-build cost (`pirostats profiling` → *VIEW PAGES*, cold):
 
 | Page          | Body build | Notes |
 |---------------|-----------:|-------|
-| `processes`   | <0.5 ms | reuses the `/proc`-diff sample; 15 rows, `/proc/[pid]/cmdline` names, COMMAND column elastic to the tooltip width |
+| `processes`   | <0.5 ms | reuses the `/proc`-diff sample; 15 rows, `/proc/[pid]/cmdline` names, COMMAND column elastic to the view width |
 | `cpu_cores`   | <0.5 ms | braille from per-core history; the `/proc/stat` scan is in `collect`, gated on the page being enabled |
 | `connections` | ~13 ms | `ss -4tlnp` subprocess, only while shown |
 | `fastfetch`   | ~24 ms | subprocess under a pty, **30 s TTL** so it's not re-run every poll |
@@ -64,7 +64,7 @@ Two per-page sampling notes:
   `pages.order`; otherwise the per-cpu `/proc/stat` parse is skipped entirely.
 
 Page switches are picked up within `poll_interval`: the sleep is stepped (0.1 s)
-and re-renders the tooltip as soon as the counter file changes — a tiny file
+and re-renders the view as soon as the counter file changes — a tiny file
 read, not a re-poll.
 
 ## Where the loop's cost goes
@@ -105,9 +105,9 @@ TTL-cached sensor first produces a value during the first 90 s of the process,
 then turns itself off — a permanent, zero-steady-state guard so a regression here
 is visible in `journalctl --user -u pirostats` without re-instrumenting.
 
-**The tooltip width is computed once, not every poll.** `formatter.canonical_width`
+**The view width is computed once, not every poll.** `formatter.canonical_width`
 renders the full page against maxed-out readings to find its widest form (see the
-tooltip-width convention in `CLAUDE.md`) — roughly one extra tooltip build. It's
+view-width convention in `CLAUDE.md`) — roughly one extra view build. It's
 memoized on a small reading signature (disk mounts + totals, net/wifi identity,
 RAM size), so on the common poll it's a cheap key compare, recomputing only when
 the item set actually changes (a disk mounted, hardware rescanned).
@@ -136,7 +136,7 @@ the item set actually changes (a disk mounted, hardware rescanned).
 The only forks left are **fallbacks** when a library or service is absent —
 `nvidia-smi` (behind a 3 s TTL, if `python-nvidia-ml-py` is missing) and the
 `upower` CLI (if the UPower D-Bus service isn't reachable) — plus the
-page-only `ss`/`fastfetch`, which run only while their tooltip page is shown.
+page-only `ss`/`fastfetch`, which run only while their deep-dive page is shown.
 
 **sysfs beats a fork by three orders of magnitude.** `_detect_nvidia` once ran
 `lspci -nn` and took ~2000 ms, dominating startup; the equivalent sysfs walk
@@ -145,15 +145,15 @@ same lesson drives every detection above.
 
 ## Design: table-free rendering (the big plasmashell win)
 
-The single most important rendering decision. With the tooltip **open**,
+The single most important rendering decision. With a table-based view,
 `plasmashell` climbed to 15–20% CPU (≈300 ms of CPU on every 1.5 s refresh);
-closed, ~1%.
+the table-free view of the same content stays at ~1%.
 
-**Diagnosis** (measured with `pidstat -p $(pidof plasmashell) 1` while hovering,
-serving hand-built HTML variants via the same `cat` command, one visible value
+**Diagnosis** (measured with `pidstat -p $(pidof plasmashell) 1` with the widget
+visible, serving hand-built HTML variants via the same `cat` command, one value
 mutated every 1.5 s to force a re-render):
 
-| Tooltip content (one value changing every 1.5 s) | plasmashell CPU, hovering |
+| View content (one value changing every 1.5 s) | plasmashell CPU |
 |---|---|
 | 14 `<table>`s | ~30% in bursts |
 | same content, tables flattened to rows | ~1% |
@@ -171,7 +171,7 @@ reproducible in the running scene.
 **Consequence.** `mono_render.py` serializes the view **without any `<table>`**: columns are aligned with `&nbsp;` padding computed in
 Python once per render (monospace font → characters = pixels), values aligned to
 a shared right edge. The 8 px inset lives in the plasmoid's `Text` padding, not a
-padding table. Result: tooltip-open CPU dropped from ~20% to ~1–3%. The cost was
+padding table. Result: view-open CPU dropped from ~20% to ~1–3%. The cost was
 never in generating the HTML (sub-ms) but in Qt re-digesting a table every frame
 — so the table-free approach is load-bearing, not stylistic. Do not reintroduce
 `<table>` on any render path.
@@ -207,10 +207,8 @@ so the read is gated on nothing and the cost is paid every poll. Measured with
 | widget visible, re-read every poll | ~4.9% |
 
 That is the price of an always-on readout, and it is nowhere near the **~20%** an
-earlier comment claimed. That figure predates the
-table-free rewrite above (it was measured against HTML tables, the very thing that
-rewrite removed) and no longer describes any render path we ship. The gate is
-right regardless of the number: not computing what nobody is looking at needs no
-CPU argument. The daemon, by contrast, renders the tooltip **every** poll no
-matter what — it can't see the mouse — so the file is always fresh and a hover has
-nothing to catch up on.
+earlier comment claimed: that figure predates the table-free rewrite above (it was
+measured against HTML tables, the very thing that rewrite removed) and no longer
+describes any render path we ship. The read is unconditional because the view is
+always on screen — there is no hover to gate it on, and nothing to catch up on
+when the pointer arrives.

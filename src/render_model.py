@@ -80,7 +80,7 @@ def cell_inner(cell: Cell) -> str:
 # ── Cell builders (role-tagged) ──────────────────────────────────────────────
 # A value/aux cell carries its structural role ("val"/"aux") plus an optional
 # per-value state class and an Ident's `item-<metrica> form-<forma>` hook (so any
-# cell — not just labels — is individually targetable in CSS, e.g. ".tooltip
+# cell — not just labels — is individually targetable in CSS, e.g. ".view
 # .item-cpu_temp .val"). Kept here, free of any Config/formatter dependency, so
 # the item registry can build cells without importing the formatter.
 
@@ -242,6 +242,6 @@ def _separator_rule_html(size: str) -> str:
     content, which is what .separator-rule-small/-big in style-dark.css
     actually use to control thickness. The HTML `width` attribute (not CSS)
     pins it to the popup's full width; without it the div had no width
-    constraint at all, which made the whole tooltip auto-size wider than
+    constraint at all, which made the whole view auto-size wider than
     every other block."""
     return f'<div width="100%" class="separator-rule-{size}">&nbsp;</div>'

@@ -27,12 +27,12 @@ LibConfig.FormKCM {
 	}
 	LibConfig.SpinBox {
 		Kirigami.FormData.label: i18n("Font Size:")
-		configKey: 'tooltipFontSize'
+		configKey: 'fontSize'
 		suffix: i18n("px")
 	}
 	LibConfig.SpinBox {
 		Kirigami.FormData.label: i18n("Line Height:")
-		configKey: 'tooltipLineHeight'
+		configKey: 'lineHeight'
 		decimals: 2
 		minimumValue: 0.5
 		maximumValue: 3.0

@@ -254,14 +254,14 @@ class DaemonState:
     net_down_history: list[int] = field(default_factory=list)
     net_history_sample_ts: float = float("-inf")
 
-    # Per-core CPU (cpu_cores tooltip page): prev jiffies + a history buffer per
-    # core, sized to the tooltip braille length. Sampled only when the page is on.
+    # Per-core CPU (cpu_cores deep-dive page): prev jiffies + a history buffer per
+    # core, sized to the view braille length. Sampled only when the page is on.
     cpu_core_prev_times: list[list[int]] = field(default_factory=list)
     cpu_core_history: list[list[int]] = field(default_factory=list)
     cpu_core_history_sample_ts: float = float("-inf")
 
     # Per-process CPU diff (top_process), keyed by pid → utime+stime jiffies.
-    # The panel (Top 1/2/3) samples on a 15s TTL; the tooltip page samples every
+    # The panel (Top 1/2/3) samples on a 15s TTL; the view page samples every
     # poll off its OWN prev-state (page_proc_*) so the two cadences don't collide.
     proc_prev_times: dict[int, int] = field(default_factory=dict)
     proc_prev_ts: float = 0.0
@@ -321,7 +321,7 @@ class Readings:
     cpu_core_history: Optional[list[list[int]]] = None            # cpu_cores page: braille history per core
 
     mem_usage: Optional[int] = None
-    mem_used_gb: Optional[int] = None    # tooltip mem_usage:value GB column
+    mem_used_gb: Optional[int] = None    # view mem_usage:value GB column
     mem_total_gb: Optional[int] = None
     swap_usage: Optional[int] = None
 
@@ -433,8 +433,8 @@ _NET_GATED_ITEMS = ("net_speed", "net_device_ip", "net_ip", "net_device")
 
 def needs_periph_rescan(hw: HardwareInfo, cfg: Config, state: DaemonState) -> bool:
     # Bolt devices are configured statically — no UPower discovery needed.
-    wants_mouse = cfg.tooltip.has("battery_mouse")
-    wants_kbd   = cfg.tooltip.has("battery_kbd")
+    wants_mouse = cfg.view.has("battery_mouse")
+    wants_kbd   = cfg.view.has("battery_kbd")
     # An id we hold can also be stale, not just missing: UPower drops a
     # peripheral's object path when its receiver is re-enumerated (suspend,
     # replug) and numbers the replacement one higher, so the path resolved at
@@ -449,7 +449,7 @@ def needs_periph_rescan(hw: HardwareInfo, cfg: Config, state: DaemonState) -> bo
     # net_device is detected once at startup: if the daemon started before the
     # network was up, it stays None. Retries as long as an item needs it.
     if hw.net_device is None and any(
-            cfg.tooltip.has(n) for n in _NET_GATED_ITEMS):
+            cfg.view.has(n) for n in _NET_GATED_ITEMS):
         return True
     return False
 
@@ -515,7 +515,7 @@ def collect(
             r.top_process = ([(comm, pct) for _pid, comm, pct, _mem in full[:TOP_PROCESS_COUNT]]
                              if full else None)
 
-    # Per-core CPU only when the cpu_cores tooltip page is enabled (its history
+    # Per-core CPU only when the cpu_cores deep-dive page is enabled (its history
     # needs continuous sampling; gated so it costs nothing when the page is off).
     if "cpu_cores" in cfg.pages.order and not skip_slow:
         with timed_section(timings, "cpu_cores"):
@@ -1295,8 +1295,8 @@ def _read_cpu_usage(state: DaemonState, cfg: Config) -> int:
         # buffer sized to the widest consumer: spark (length chars), braille
         # (length chars * 2 samples/char), or the graphs page's history chart
         # (only when that page is enabled)
-        max_len = max(cfg.spark_tooltip.cpu_spark_length,
-                      cfg.braille_tooltip.cpu_braille_length * BRAILLE_LENGTH_MULTIPLIER,
+        max_len = max(cfg.spark.cpu_spark_length,
+                      cfg.braille.cpu_braille_length * BRAILLE_LENGTH_MULTIPLIER,
                       cfg.pages.graph_history_length if "graphs" in cfg.pages.order else 0)
         state.cpu_history.append(usage)
         if len(state.cpu_history) > max_len:
@@ -1338,10 +1338,10 @@ def _read_cpu_cores(state: DaemonState, cfg: Config) -> Optional[list[int]]:
     now = time.monotonic()
     if now - state.cpu_core_history_sample_ts >= cfg.display.history_interval:
         state.cpu_core_history_sample_ts = now
-        # The cpu_cores page stretches its braille to tooltip_width chars, so
+        # The cpu_cores page stretches its braille to view_width chars, so
         # size the buffer for the wider of that and the configured spark length.
-        max_len = max(cfg.braille_tooltip.cpu_braille_length,
-                      cfg.display.tooltip_width) * BRAILLE_LENGTH_MULTIPLIER
+        max_len = max(cfg.braille.cpu_braille_length,
+                      cfg.display.view_width) * BRAILLE_LENGTH_MULTIPLIER
         for i in range(n):
             h = state.cpu_core_history[i]
             h.append(usage[i])
@@ -1416,8 +1416,8 @@ def _read_proc_stat_times() -> dict[int, tuple[str, int, int]]:
 
 
 TOP_PROCESS_TTL   = 15.0   # seconds — scanning /proc/*/stat costs ~30-40ms, too much to do every poll
-TOP_PROCESS_COUNT = 3      # rows the panel's Top 1/2/3 shows; the tooltip page takes more
-TOP_PROCESS_PAGE_ROWS = 15 # rows the tooltip processes page shows (also the formatter's slice)
+TOP_PROCESS_COUNT = 3      # rows the panel's Top 1/2/3 shows; the view page takes more
+TOP_PROCESS_PAGE_ROWS = 15 # rows the view processes page shows (also the formatter's slice)
 
 _CMDLINE_READ = 512        # bytes read from /proc/[pid]/cmdline — enough for argv[0] + the first args
 _CMDLINE_MAX  = 64         # cap the resolved name; the formatter truncates further to the live column
@@ -1469,7 +1469,7 @@ def _diff_top_process(
     /proc/[pid]/stat jiffies diff — same pattern as _read_cpu_usage, normalized
     to one core (like top), so it's instantaneous, not ps's lifetime average.
     mem% is RSS over total RAM. keep_idle keeps 0% processes too — the page uses
-    it to always fill a fixed row count (stable tooltip height); the panel drops
+    it to always fill a fixed row count (stable view height); the panel drops
     them so Top 1/2/3 never shows an idle process."""
     total_mem = _mem_total_bytes()
     candidates: list[tuple[int, float, int, str]] = []  # (cpu%, mem%, pid, comm)
@@ -1498,7 +1498,7 @@ def _read_top_process(state: DaemonState) -> Optional[list[tuple[int, str, int, 
 
 
 def read_top_process_page(state: DaemonState) -> Optional[list[tuple[int, str, int, float]]]:
-    """Tooltip top-processes page: a fresh sample every call, off its own
+    """View top-processes page: a fresh sample every call, off its own
     prev-state so it updates each poll instead of every TOP_PROCESS_TTL like the
     panel. Called by the daemon only while that page is the active one."""
     now = time.monotonic()
@@ -1533,8 +1533,8 @@ def _read_mem_usage(state: DaemonState, cfg: Config) -> tuple[Optional[int], Opt
     history_interval = cfg.display.history_interval
     if now - state.mem_history_sample_ts >= history_interval:
         state.mem_history_sample_ts = now
-        max_len = max(cfg.spark_tooltip.mem_spark_length,
-                      cfg.braille_tooltip.mem_braille_length * BRAILLE_LENGTH_MULTIPLIER,
+        max_len = max(cfg.spark.mem_spark_length,
+                      cfg.braille.mem_braille_length * BRAILLE_LENGTH_MULTIPLIER,
                       cfg.pages.graph_history_length if "graphs" in cfg.pages.order else 0)
         state.mem_history.append(usage)
         if len(state.mem_history) > max_len:
@@ -1852,7 +1852,7 @@ def _read_battery_periph(
         if props and not cache.name and props.get("Model"):
             cache.name = props["Model"]
         # 0% (or missing) = device disconnected: leave perc empty so it
-        # disappears from the tooltip.
+        # disappears from the view.
         cache.perc = f"{int(pct)}%" if pct else ""
         cache.ts = time.monotonic()
     if not cache.perc:
@@ -1996,7 +1996,7 @@ def _gpu_cache_ttl() -> float:
 
 
 def _pct_cap(v: Optional[int]) -> Optional[int]:
-    """Cap a metric at 99 (panel/tooltip render % as two digits), passing None through."""
+    """Cap a metric at 99 (panel/view render % as two digits), passing None through."""
     return min(v, 99) if v is not None else None
 
 

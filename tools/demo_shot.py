@@ -2,7 +2,7 @@
 """Inject a fixed, disguised set of readings into the live widget so the README
 screenshots show realistic-but-fake data (no real IP/SSID/disk/host).
 
-The widget is watcher-driven: it reads <runtime>/tooltip.html and shows whatever
+The widget is watcher-driven: it reads <runtime>/view.html and shows whatever
 is there. This renders the main page (with pager) from a demo Readings — the same
 sanitized fixture the golden test uses — and writes it into the runtime dir, so
 the widget shows the fake data.
@@ -24,10 +24,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from config import apply_canonical_width, load_config, resolve_style
-from daemon import _publish_pages, _read_css, _render_tooltip
+from daemon import _publish_pages, _read_css, _render_view
 from formatter import PanelFormatter
 from pagestate import set_page
-from runtime import TOOLTIP_FILE, ensure_dirs
+from runtime import VIEW_FILE, ensure_dirs
 from sensors import BatteryPeriph, BatterySys, DiskUsage, HardwareInfo, Readings
 
 
@@ -89,8 +89,8 @@ def main() -> None:
     active = _publish_pages(cfg)   # writes npages so the pager dots match
     set_page(0)                    # main page
 
-    TOOLTIP_FILE.write_text(_render_tooltip(fmt, r, css, active), encoding="utf-8")
-    print(f"wrote demo tooltip to {TOOLTIP_FILE.parent}")
+    VIEW_FILE.write_text(_render_view(fmt, r, css, active), encoding="utf-8")
+    print(f"wrote demo view to {VIEW_FILE.parent}")
     print("screenshot the widget; `systemctl --user start pirostats` to restore.")
 
 

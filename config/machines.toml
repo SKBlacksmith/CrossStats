@@ -22,11 +22,11 @@
 # Overrides — a machine may set any config.toml section. Two kinds:
 #   * typed sections (values): [<name>.sensors], [<name>.battery], [<name>.disks]
 #     e.g. name a fan hwmon input, a keyboard's Bolt index, or disable SMART.
-#   * item lists (grammar): under [<name>.tooltip.<section>]
+#   * item lists (grammar): under [<name>.view.<section>]
 #       items       = [...]   replace the section's items
 #       items_add   = [...]   append items
 #       items_remove= [...]   drop items
-#     and [<name>.tooltip]: order_add = [...]  add sections.
+#     and [<name>.view]: order_add = [...]  add sections.
 #
 # Example (copy into ~/.config/pirostats/machines.toml and adjust):
 #
@@ -36,7 +36,7 @@
 #   [example.sensors]
 #   fan1_speed = "nct6775|fan1_input"    # hwmon "chip|input" for the fan
 #
-#   [example.tooltip.io]
+#   [example.view.io]
 #   items_remove = ["wifi_ssid_signal"]  # e.g. a desktop with no Wi-Fi
 #
 # Run `pirostats list-items` for the valid item names.

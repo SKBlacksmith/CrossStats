@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Manual visual test: writes a static, fixed-content tooltip to
-/tmp/pirostats_tooltip.html so a CSS property can be tweaked and re-checked in
-the real plasmoid tooltip without live data (percentages, bars) changing
+"""Manual visual test: writes a static, fixed-content view to
+/tmp/pirostats_view.html so a CSS property can be tweaked and re-checked in
+the real plasmoid view without live data (percentages, bars) changing
 between two looks and confusing the comparison.
 
-Covers every structural row shape the real tooltip can produce (see
+Covers every structural row shape the real view can produce (see
 render_model.group_rows_into_blocks / formatter.py callers):
   - plain (label, val) row
   - a spanning bar/spark row (single cell) above/below a plain row
@@ -15,7 +15,7 @@ render_model.group_rows_into_blocks / formatter.py callers):
 
 Usage:
   systemctl --user stop pirostats   # daemon would overwrite the file otherwise
-  python3 tools/manual_tooltip_preview.py
+  python3 tools/manual_view_preview.py
   # watch the widget to inspect, edit style/style-dark.css, re-run
   systemctl --user start pirostats  # when done
 """
@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from daemon import _read_css
 from render_model import Cell, Separator, group_rows_into_blocks
 from mono_render import render_blocks_monospace
-from runtime import TOOLTIP_FILE, ensure_dirs
+from runtime import VIEW_FILE, ensure_dirs
 
 CSS_PATH = Path(__file__).resolve().parent.parent / "style/style-dark.css"
 
@@ -61,7 +61,7 @@ def build_entries():
 
     entries.append(Separator(size="small"))  # thin rule between blocks (separator_small_N)
 
-    # Section title row (title_N in [tooltip]): own "title" CSS role, so it
+    # Section title row (title_N in [view]): own "title" CSS role, so it
     # always lands in its own block, no separator/rule needed around it.
     entries.append([Cell(text="Battery", css_class="title")])
 
@@ -76,10 +76,10 @@ def main():
     css = _read_css(CSS_PATH)
     blocks = group_rows_into_blocks(build_entries())
     body = render_blocks_monospace(blocks)
-    html = f"<style>{css}</style><div class=\"tooltip\">{body}</div>"
+    html = f"<style>{css}</style><div class=\"view\">{body}</div>"
     ensure_dirs()
-    TOOLTIP_FILE.write_text(html, encoding="utf-8")
-    print(f"written: {TOOLTIP_FILE}")
+    VIEW_FILE.write_text(html, encoding="utf-8")
+    print(f"written: {VIEW_FILE}")
 
 
 if __name__ == "__main__":

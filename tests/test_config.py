@@ -1,6 +1,6 @@
 from config import (
-    Surface, _deep_merge, _parse_surface, _resolve_items, detect_machine, load_config,
-    apply_canonical_width, Config, TOOLTIP_WIDTH_FLOOR,
+    ViewLayout, _deep_merge, _parse_view_layout, _resolve_items, detect_machine, load_config,
+    apply_canonical_width, Config, VIEW_WIDTH_FLOOR,
 )
 
 
@@ -8,28 +8,28 @@ from config import (
 
 def test_apply_canonical_width_sets_resolved_width():
     cfg = Config()
-    apply_canonical_width(cfg, TOOLTIP_WIDTH_FLOOR + 6)
-    assert cfg.display.tooltip_width == TOOLTIP_WIDTH_FLOOR + 6
+    apply_canonical_width(cfg, VIEW_WIDTH_FLOOR + 6)
+    assert cfg.display.view_width == VIEW_WIDTH_FLOOR + 6
 
 
 def test_apply_canonical_width_does_not_ratchet():
     cfg = Config()
-    apply_canonical_width(cfg, TOOLTIP_WIDTH_FLOOR + 12)
-    apply_canonical_width(cfg, TOOLTIP_WIDTH_FLOOR + 4)   # canonical shrank back
-    assert cfg.display.tooltip_width == TOOLTIP_WIDTH_FLOOR + 4   # follows down, not stuck
+    apply_canonical_width(cfg, VIEW_WIDTH_FLOOR + 12)
+    apply_canonical_width(cfg, VIEW_WIDTH_FLOOR + 4)   # canonical shrank back
+    assert cfg.display.view_width == VIEW_WIDTH_FLOOR + 4   # follows down, not stuck
 
 
 def test_apply_canonical_width_floors_at_builtin_minimum():
     cfg = Config()
-    apply_canonical_width(cfg, TOOLTIP_WIDTH_FLOOR - 10)   # sparse config, below the floor
-    assert cfg.display.tooltip_width == TOOLTIP_WIDTH_FLOOR
+    apply_canonical_width(cfg, VIEW_WIDTH_FLOOR - 10)   # sparse config, below the floor
+    assert cfg.display.view_width == VIEW_WIDTH_FLOOR
 
 
 def test_apply_canonical_width_ignores_nonpositive():
     cfg = Config()
-    cfg.display.tooltip_width = 42
+    cfg.display.view_width = 42
     apply_canonical_width(cfg, 0)
-    assert cfg.display.tooltip_width == 42
+    assert cfg.display.view_width == 42
 
 
 # ── _deep_merge ──────────────────────────────────────────────────────────────
@@ -98,7 +98,7 @@ def test_detect_machine_ignores_non_dict_entries(monkeypatch):
     assert detect_machine(machines) is None
 
 
-# ── Surface / Section parsing ────────────────────────────────────────────────
+# ── ViewLayout / Section parsing ────────────────────────────────────────────────
 
 def test_resolve_items_plain():
     assert _resolve_items({"items": ["a", "b"]}) == ["a", "b"]
@@ -114,7 +114,7 @@ def test_resolve_items_remove():
     assert _resolve_items(sec) == ["a", "c"]
 
 
-def test_parse_surface_order_drives_sections():
+def test_parse_view_layout_order_drives_sections():
     raw = {
         "order": ["live", "io"],
         "live": {"title": "Live", "items": ["cpu_usage"]},
@@ -122,7 +122,7 @@ def test_parse_surface_order_drives_sections():
         # not in order → ignored
         "ghost": {"items": ["nope"]},
     }
-    s = _parse_surface(raw)
+    s = _parse_view_layout(raw)
     assert [sec.key for sec in s.sections] == ["live", "io"]
     assert s.sections[0].title == "Live"
     assert s.has("net_speed")
@@ -130,19 +130,46 @@ def test_parse_surface_order_drives_sections():
     assert s.item_set() == {"cpu_usage", "net_speed"}
 
 
-def test_parse_surface_order_add_appends_section():
+def test_parse_view_layout_order_add_appends_section():
     raw = {
         "order": ["live"],
         "order_add": ["extra"],
         "live": {"items": ["cpu_usage"]},
         "extra": {"items": ["uptime"]},
     }
-    s = _parse_surface(raw)
+    s = _parse_view_layout(raw)
     assert [sec.key for sec in s.sections] == ["live", "extra"]
 
 
+def test_legacy_section_names_are_read_and_warned(tmp_path, capsys):
+    """A pre-2.0 config ([tooltip], [bar_tooltip]) still renders — an empty view
+    would be the worst way to learn about a rename."""
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[tooltip]\norder = ["cpumem"]\n'
+        '[tooltip.cpumem]\ntitle = "CPU"\nitems = ["cpu_usage"]\n'
+        '[bar_tooltip]\nwidth = 7\n'
+    )
+    cfg = load_config(path)
+    assert [sec.key for sec in cfg.view.sections] == ["cpumem"]
+    assert cfg.bar.width == 7
+    err = capsys.readouterr().err
+    assert "[tooltip] is now [view]" in err
+    assert "[bar_tooltip] is now [bar]" in err
+
+
+def test_current_section_name_wins_over_legacy(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[view]\norder = ["a"]\n[view.a]\nitems = ["cpu_usage"]\n'
+        '[tooltip]\norder = ["b"]\n[tooltip.b]\nitems = ["mem_usage"]\n'
+    )
+    cfg = load_config(path)
+    assert [sec.key for sec in cfg.view.sections] == ["a"]
+
+
 def test_surface_has_and_item_set_empty():
-    s = Surface()
+    s = ViewLayout()
     assert not s.has("anything")
     assert s.item_set() == set()
 
@@ -152,20 +179,20 @@ def test_surface_has_and_item_set_empty():
 def test_drop_unknown_items_removes_typos(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(
-        "[tooltip]\norder = ['live']\n"
-        "[tooltip.live]\nitems = ['cpu_usage', 'cpu_usage:bogus_form', 'totally_bogus']\n")
+        "[view]\norder = ['live']\n"
+        "[view.live]\nitems = ['cpu_usage', 'cpu_usage:bogus_form', 'totally_bogus']\n")
     cfg = load_config(path)
-    assert cfg.tooltip.sections[0].items == ["cpu_usage"]
+    assert cfg.view.sections[0].items == ["cpu_usage"]
 
 
 def test_drop_unknown_items_spares_separators(tmp_path):
     # Separators are section entries, not items: they must survive the guardrail.
     path = tmp_path / "config.toml"
     path.write_text(
-        "[tooltip]\norder = ['live']\n"
-        "[tooltip.live]\nitems = ['cpu_usage', 'separator_small', 'separator_big', 'nope']\n")
+        "[view]\norder = ['live']\n"
+        "[view.live]\nitems = ['cpu_usage', 'separator_small', 'separator_big', 'nope']\n")
     cfg = load_config(path)
-    assert cfg.tooltip.sections[0].items == ["cpu_usage", "separator_small", "separator_big"]
+    assert cfg.view.sections[0].items == ["cpu_usage", "separator_small", "separator_big"]
 
 
 # ── load_config ──────────────────────────────────────────────────────────────
@@ -173,26 +200,26 @@ def test_drop_unknown_items_spares_separators(tmp_path):
 def test_load_config_missing_path_returns_no_machine(tmp_path):
     cfg = load_config(tmp_path / "does-not-exist.toml")
     assert cfg.machine == ""
-    assert cfg.tooltip.sections == []
+    assert cfg.view.sections == []
 
 
 def test_load_config_section_schema(tmp_path):
     toml_text = """
-[tooltip]
+[view]
 order = ["live", "system"]
-[tooltip.live]
+[view.live]
 title = "Live"
 items = ["cpu_usage:spark_value", "mem_usage:spark_value"]
-[tooltip.system]
+[view.system]
 title = "System"
 items = ["uptime", "load_avg", "system_info"]
 """
     path = tmp_path / "config.toml"
     path.write_text(toml_text)
     cfg = load_config(path)
-    assert [s.key for s in cfg.tooltip.sections] == ["live", "system"]
-    assert cfg.tooltip.has("uptime")
-    assert cfg.tooltip.sections[0].title == "Live"
+    assert [s.key for s in cfg.view.sections] == ["live", "system"]
+    assert cfg.view.has("uptime")
+    assert cfg.view.sections[0].title == "Live"
 
 
 def test_load_config_machine_items_add(tmp_path, monkeypatch):
@@ -201,17 +228,17 @@ def test_load_config_machine_items_add(tmp_path, monkeypatch):
     # covered by the detect_machine tests above.
     monkeypatch.setattr("config.detect_machine", lambda machines: "desktop")
     (tmp_path / "config.toml").write_text("""
-[tooltip]
+[view]
 order = ["live"]
-[tooltip.live]
+[view.live]
 items = ["cpu_usage:spark_value"]
 """)
     (tmp_path / "machines.toml").write_text("""
-[desktop.tooltip.live]
+[desktop.view.live]
 items_add = ["fan_speed"]
 """)
     cfg = load_config(tmp_path / "config.toml")
-    live = cfg.tooltip.sections[0]
+    live = cfg.view.sections[0]
     assert cfg.machine == "desktop"
     assert live.items == ["cpu_usage:spark_value", "fan_speed"]
 
@@ -219,20 +246,20 @@ items_add = ["fan_speed"]
 def test_load_config_machine_order_add_new_section(tmp_path, monkeypatch):
     monkeypatch.setattr("config.detect_machine", lambda machines: "mymachine")
     (tmp_path / "config.toml").write_text("""
-[tooltip]
+[view]
 order = ["live"]
-[tooltip.live]
+[view.live]
 items = ["cpu_usage"]
 """)
     (tmp_path / "machines.toml").write_text("""
-[mymachine.tooltip]
+[mymachine.view]
 order_add = ["drives"]
-[mymachine.tooltip.drives]
+[mymachine.view.drives]
 items = ["disk_usage"]
 """)
     cfg = load_config(tmp_path / "config.toml")
-    assert [s.key for s in cfg.tooltip.sections] == ["live", "drives"]
-    assert cfg.tooltip.has("disk_usage")
+    assert [s.key for s in cfg.view.sections] == ["live", "drives"]
+    assert cfg.view.has("disk_usage")
 
 
 # ── Item name validation vs. registry (canonical set) ─────────────────────────
@@ -249,15 +276,15 @@ def test_default_config_has_no_unknown_items():
     validator lives in registry."""
     from registry import unknown_item_names
     cfg = load_config(None)
-    configured = cfg.tooltip.item_set()
+    configured = cfg.view.item_set()
     assert unknown_item_names(configured) == set()
 
 
 def test_load_config_warns_on_unknown_item(tmp_path, capsys):
     path = tmp_path / "config.toml"
     path.write_text(
-        "[tooltip]\norder = ['main']\n\n"
-        "[tooltip.main]\nitems = ['cpu_usage', 'totally_not_an_item']\n"
+        "[view]\norder = ['main']\n\n"
+        "[view.main]\nitems = ['cpu_usage', 'totally_not_an_item']\n"
     )
     load_config(path)
     assert "totally_not_an_item" in capsys.readouterr().err

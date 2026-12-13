@@ -1,6 +1,6 @@
 # lang/en.toml — the label (word) for each metric. TRANSLATABLE text: one
 # file per language (en, it, …). Default 'en'. `delimiter` separates label and
-# value in the tooltip; `history` is the history side of the bar+history combos.
+# value in the view; `history` is the history side of the bar+history combos.
 
 delimiter            = ":"
 cpu_usage            = "Cpu usage"

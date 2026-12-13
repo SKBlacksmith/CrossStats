@@ -54,7 +54,7 @@ PlasmoidItem {
 	// after a quick reverse" bug. A trailing shell comment (# n) makes each call
 	// a distinct source that runs and disconnects cleanly. Safe: the engine runs
 	// the command through a shell. Only fire-and-forget actions (paging) use
-	// this; the tooltip cat keeps its stable source name, which onExited
+	// this; the view cat keeps its stable source name, which onExited
 	// matches on.
 	property int execNonce: 0
 	function execOnce(cmd) {
@@ -92,7 +92,7 @@ PlasmoidItem {
 			else
 				performMouseWheelDown()
 			// No catch-up needed: the notch bumps the daemon's page counter, the daemon
-			// rewrites the tooltip, and the watcher brings it in on its own.
+			// rewrites the view, and the watcher brings it in on its own.
 		}
 		wheelGestureEnd.restart()   // any event extends the current gesture
 	}
@@ -129,7 +129,7 @@ PlasmoidItem {
 		readonly property url runtimeUrl: "file://" + runtimeDir
 		// Not a knob: this cat and the geometry write below are the whole contract
 		// with the daemon, not commands anyone is meant to swap out.
-		readonly property string tooltipCommand: "cat " + runtimeDir + "/tooltip.html"
+		readonly property string viewCommand: "cat " + runtimeDir + "/view.html"
 		// Written by the widget: the desktop's own usable width, glyph advance and
 		// fit flag.
 		readonly property string desktopGeomFile: runtimeDir + "/state/geom-desktop"
@@ -250,7 +250,7 @@ PlasmoidItem {
 	}
 
 	// The daemon's full render: the whole widget body.
-	property string tooltipText: ''
+	property string viewText: ''
 
 	// Desktop "no background" look: with the widget transparent on the wallpaper,
 	// the daemon's own base colors (grey labels, cyan titles, dark "good"/"active"
@@ -269,14 +269,14 @@ PlasmoidItem {
 		var dim = Qt.rgba((c.r + 0.5) / 2, (c.g + 0.5) / 2, (c.b + 0.5) / 2, 1).toString()
 		// Each selector must be at least as specific as the base rule it overrides,
 		// or the base wins despite ours coming later: .active is set by the base as
-		// ".tooltip .active" (two classes), so a bare ".active" here would lose and
+		// ".view .active" (two classes), so a bare ".active" here would lose and
 		// e.g. the SMART "OK" value would keep its default color.
-		var rule = ".tooltip .title,.tooltip .label,.tooltip .aux,.good,.tooltip .active,"
-			+ ".tooltip .pager .on,.tooltip .page{color:" + color + ";}"
-			+ ".tooltip .pager .off{color:" + dim + ";}"
+		var rule = ".view .title,.view .label,.view .aux,.good,.view .active,"
+			+ ".view .pager .on,.view .page{color:" + color + ";}"
+			+ ".view .pager .off{color:" + dim + ";}"
 			// The rule under each section title is a thin block tinted with
 			// background-color, not color, so recolor it separately to match.
-			+ ".tooltip .title-rule{background-color:" + color + ";}"
+			+ ".view .title-rule{background-color:" + color + ";}"
 		return html.replace("</style>", rule + "</style>")
 	}
 
@@ -321,21 +321,21 @@ PlasmoidItem {
 			// Match by prefix: the paging commands carry a " # <nonce>" suffix
 			// (see execOnce) to dodge the DataSource's duplicate-source dropping.
 			// The cat is the only source whose output we keep.
-			if (config.tooltipCommand !== "" && cmd.indexOf(config.tooltipCommand) === 0) {
-				widget.tooltipText = formatOutputText(stdout)
+			if (config.viewCommand !== "" && cmd.indexOf(config.viewCommand) === 0) {
+				widget.viewText = formatOutputText(stdout)
 			}
 		}
 	}
 
-	function readTooltip() {
+	function readView() {
 		// Nothing to feed a panel slot: the refusal notice is the whole story there.
 		if (!widget.onDesktop)
 			return
-		executable.exec(config.tooltipCommand)
+		executable.exec(config.viewCommand)
 	}
 
 	// One clock, and it is not ours: the daemon's poll_interval. It rewrites
-	// tooltip.html on every poll, and we read on the notification rather than on
+	// view.html on every poll, and we read on the notification rather than on
 	// a tick of our own — so a frame reaches the widget as soon as it exists,
 	// instead of aging up to a poll first, and a poll_interval the applet never
 	// hears about can no longer alias against our own rate.
@@ -366,7 +366,7 @@ PlasmoidItem {
 	Timer {
 		id: readDebounce
 		interval: 50
-		onTriggered: widget.readTooltip()
+		onTriggered: widget.readView()
 	}
 
 	// Boot-race recovery. The daemon's systemd unit is ordered After=graphical-
@@ -383,15 +383,15 @@ PlasmoidItem {
 		id: bootstrap
 		interval: 1000
 		repeat: true
-		running: widget.tooltipText === ""
+		running: widget.viewText === ""
 		onTriggered: {
 			outputWatcher.folder = ""
 			outputWatcher.folder = config.runtimeUrl
-			widget.readTooltip()
+			widget.readView()
 		}
 	}
 
-	Component.onCompleted: widget.readTooltip()
+	Component.onCompleted: widget.readView()
 
 	// Plasma's own widget background, on when showBackground is set (the desktop
 	// "with background" look); off leaves the widget transparent on the wallpaper
@@ -492,7 +492,7 @@ PlasmoidItem {
 		Connections {
 			target: plasmoid.configuration
 			function onDesktopFitChanged() { body.publishGeometry() }
-			function onTooltipFontSizeChanged() { body.publishGeometry() }
+			function onViewFontSizeChanged() { body.publishGeometry() }
 			function onFontFamilyChanged() { body.publishGeometry() }
 			function onDesktopWidthChanged() { body.publishGeometry() }
 		}
@@ -521,11 +521,11 @@ PlasmoidItem {
 			id: bodyMeasure
 			visible: false
 			width: 1
-			text: widget.tooltipText
+			text: widget.viewText
 			textFormat: Text.RichText
 			wrapMode: Text.NoWrap
 			elide: Text.ElideNone
-			font.pointSize: plasmoid.configuration.tooltipFontSize
+			font.pointSize: plasmoid.configuration.fontSize
 			font.family: widget.textFamily
 			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
 			font.italic: plasmoid.configuration.italic
@@ -545,8 +545,8 @@ PlasmoidItem {
 			// so fall back to the kcfg defaults here.
 			readonly property string txtColor: plasmoid.configuration.desktopTextColor || "#ffffff"
 			readonly property string outlineColor: plasmoid.configuration.desktopOutlineColor || "#000000"
-			text: conkyMode ? widget.desktopRecolor(widget.tooltipText, txtColor)
-			                : widget.tooltipText
+			text: conkyMode ? widget.desktopRecolor(widget.viewText, txtColor)
+			                : widget.viewText
 			textFormat: Text.RichText
 			color: conkyMode ? txtColor : config.textColor
 			// Optional halo in conky mode so the text reads on a busy wallpaper; it
@@ -557,7 +557,7 @@ PlasmoidItem {
 			horizontalAlignment: Text.AlignLeft
 			wrapMode: Text.NoWrap
 			elide: Text.ElideNone
-			font.pointSize: plasmoid.configuration.tooltipFontSize
+			font.pointSize: plasmoid.configuration.fontSize
 			font.family: widget.textFamily
 			font.weight: plasmoid.configuration.bold ? Font.Bold : Font.Normal
 			font.italic: plasmoid.configuration.italic
@@ -567,7 +567,7 @@ PlasmoidItem {
 			rightPadding: 8
 			topPadding: 8
 			bottomPadding: 8
-			lineHeight: plasmoid.configuration.tooltipLineHeight
+			lineHeight: plasmoid.configuration.lineHeight
 			lineHeightMode: Text.ProportionalHeight
 			linkColor: Kirigami.Theme.linkColor
 			onLinkActivated: Qt.openUrlExternally(link)
@@ -575,7 +575,7 @@ PlasmoidItem {
 	}
 
 	// Shown only where the widget has no business: a panel or the system tray.
-	// The data feed is not started there (see readTooltip's callers, all gated on
+	// The data feed is not started there (see readView's callers, all gated on
 	// the desktop), so this is the whole panel-side rendering: a plain refusal
 	// instead of a widget that was designed for the desktop's room.
 	compactRepresentation: Item {

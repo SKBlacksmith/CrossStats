@@ -16,9 +16,9 @@
 
 
 
-/* ── Tooltip ──────────────────────────────────────────────────────────────── */
+/* ── View ──────────────────────────────────────────────────────────────── */
 
-.tooltip .title { font-weight: bold;
+.view .title { font-weight: bold;
    font-size: 1.35em;
    color: #1d7bb8;
    text-align: left;
@@ -26,26 +26,26 @@
    letter-spacing: 1px;
  }
 
-.tooltip .label { color: #7a7f83; }
-/* .tooltip .val { font-weight: bold; } */
-.tooltip .aux { color: #232629; }
+.view .label { color: #7a7f83; }
+/* .view .val { font-weight: bold; } */
+.view .aux { color: #232629; }
 
-.tooltip .active      { color: #232629; }
-.tooltip .deactive    { color: #c0392b; }
+.view .active      { color: #232629; }
+.view .deactive    { color: #c0392b; }
 
-.tooltip .separator-rule-small { font-size: 3px; }
-.tooltip .separator-rule-big { font-size: 8px; }
+.view .separator-rule-small { font-size: 3px; }
+.view .separator-rule-big { font-size: 8px; }
 
 /* Pager: centered row of dots under every page, the active one lit. See the
    dark sheet for the letter-spacing/margin rationale. */
 /* Body font-size (see dark sheet): the pager's &nbsp; centering needs the
    body's monospace cell width. */
-.tooltip .pager { margin-top: 8px; }
-.tooltip .pager .on  { color: #232629; }
-.tooltip .pager .off { color: #b6babd; }
+.view .pager { margin-top: 8px; }
+.view .pager .on  { color: #232629; }
+.view .pager .off { color: #b6babd; }
 
 /* Deep-dive pages: explicit color for raw command text (see dark sheet). */
-.tooltip .page { color: #2b2f33; }
+.view .page { color: #2b2f33; }
 
 
 /* ── Common ───────────────────────────────────────────────────────────────── */

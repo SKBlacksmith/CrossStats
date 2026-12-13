@@ -18,15 +18,15 @@
    it won't win. */
 
 /* Section title. */
-.tooltip .title { background-color: #006666; }
+.view .title { background-color: #006666; }
 
-.tooltip .label { background-color: #224488; }
-.tooltip .val { background-color: #884422; }
-.tooltip .aux { background-color: #89209c; }
-.tooltip .gap { background-color: #2f6f4f; }
+.view .label { background-color: #224488; }
+.view .val { background-color: #884422; }
+.view .aux { background-color: #89209c; }
+.view .gap { background-color: #2f6f4f; }
 
 /* Explicit separators (separator_small/big in the TOML): empty gaps with no
    ink of their own, invisible in normal mode — paint them here to see where
    they land and how tall they are. */
-.tooltip .separator-rule-small { background-color: #aa2266; }
-.tooltip .separator-rule-big { background-color: #aa2266; }
+.view .separator-rule-small { background-color: #aa2266; }
+.view .separator-rule-big { background-color: #aa2266; }

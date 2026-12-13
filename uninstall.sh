@@ -69,7 +69,7 @@ if [ "$user_steps" = yes ]; then
 	${USER_CMD[@]+"${USER_CMD[@]}"} systemctl --user daemon-reload 2>/dev/null || true
 fi
 
-# Runtime tree (panel/tooltip HTML, page counter, geometry), then the one-shot
+# Runtime tree (panel/view HTML, page counter, geometry), then the one-shot
 # render/profile files, which stay in /tmp on purpose — see runtime.py.
 if [ -n "$rt_dir" ]; then
 	rm -rf "$rt_dir" 2>/dev/null || true
@@ -85,6 +85,6 @@ elif [ "$user_steps" = no ] && [ "$(id -u)" -eq 0 ]; then
 	echo "PiroStats uninstalled. No graphical session to reach: stop the service as your user:"
 	echo "  systemctl --user disable --now pirostats"
 else
-	echo "PiroStats uninstalled. (Remove the widget from your panel if it's still there.)"
+	echo "PiroStats uninstalled. (Remove the widget from your desktop if it's still there.)"
 fi
 echo "Your config in ~/.config/pirostats was kept; delete it by hand if you want it gone."

@@ -205,6 +205,6 @@ elif [ -z "$DESTDIR" ]; then
 fi
 if [ "$applet_done" = true ] && [ "$applet_upgraded" = false ]; then
 	echo
-	echo "First install: add the 'PiroStats' widget to the desktop"
-	echo "(right-click the desktop → Add Widgets → search 'PiroStats')."
+	echo "First install: add the 'Cross Stats' widget to the desktop"
+	echo "(right-click the desktop → Add Widgets → search 'Cross Stats')."
 fi

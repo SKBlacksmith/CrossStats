@@ -67,7 +67,7 @@ forget:
 - `src/config.py` + `config/config.toml` — thresholds, notification defaults,
   and the item in the shipped surface lists
 - `docs/ITEMS.md` — one row in the catalogue
-- `formatter._maxed_readings` — **the tooltip width is derived, not
+- `formatter._maxed_readings` — **the view width is derived, not
   configured**, so a new width-driving field must be maxed there or it can push
   the layout wider than the width every page was sized to. A registry-driven
   test in `tests/test_formatter.py` fails if you skip it
@@ -95,7 +95,7 @@ twice.
   layout change in `style/style-dark.css` must be mirrored in
   `style-light.css`, which differs from it in colors alone.
 - **The runtime directory is a contract**, not a scratch dir: only `panel.html`
-  and `tooltip.html` may sit in it, because the applet has an inotify watch
+  and `view.html` may sit in it, because the applet has an inotify watch
   there and anything else costs a repaint. Everything that churns for other
   reasons goes in `<runtime>/state/`. See `src/runtime.py`.
 - **The poll loop has a budget.** Read `docs/PERFORMANCE.md` before adding a

@@ -7,7 +7,7 @@ import pytest
 import config
 from config import (
     DESKTOP_WIDTH_MAX,
-    TOOLTIP_WIDTH_FLOOR,
+    VIEW_WIDTH_FLOOR,
     _apply_desktop_width,
     _read_desktop_geom,
     apply_canonical_width,
@@ -15,11 +15,11 @@ from config import (
 
 
 class _Cfg:
-    """Minimal stand-in: the width path only touches display.tooltip_width and
+    """Minimal stand-in: the width path only touches display.view_width and
     pages.graph_width."""
 
     def __init__(self, width=50, graph=0):
-        self.display = type("D", (), {"tooltip_width": width})()
+        self.display = type("D", (), {"view_width": width})()
         self.pages = type("P", (), {"graph_width": graph})()
 
 
@@ -71,39 +71,39 @@ def test_fit_mode_uses_the_published_width():
     cfg = _Cfg()
     _apply_desktop_width(cfg, config.DesktopGeometry(usable_px=960, glyph_adv=8.0,
                                                      fit=True))
-    assert cfg.display.tooltip_width == 120       # floor(960 / 8)
+    assert cfg.display.view_width == 120       # floor(960 / 8)
 
 
 def test_without_fit_the_width_is_left_alone():
     cfg = _Cfg(50)
     _apply_desktop_width(cfg, config.DesktopGeometry(usable_px=960, glyph_adv=8.0,
                                                      fit=False))
-    assert cfg.display.tooltip_width == 50
+    assert cfg.display.view_width == 50
 
 
 def test_no_desktop_geometry_is_a_no_op():
     cfg = _Cfg(50)
     _apply_desktop_width(cfg, None)
-    assert cfg.display.tooltip_width == 50
+    assert cfg.display.view_width == 50
 
 
 def test_fit_mode_clamps_to_floor_and_ceiling():
     narrow = _Cfg()
     _apply_desktop_width(narrow, config.DesktopGeometry(usable_px=40, glyph_adv=8.0,
                                                         fit=True))
-    assert narrow.display.tooltip_width == TOOLTIP_WIDTH_FLOOR
+    assert narrow.display.view_width == VIEW_WIDTH_FLOOR
 
     wide = _Cfg()
     _apply_desktop_width(wide, config.DesktopGeometry(usable_px=40000, glyph_adv=8.0,
                                                       fit=True))
-    assert wide.display.tooltip_width == DESKTOP_WIDTH_MAX
+    assert wide.display.view_width == DESKTOP_WIDTH_MAX
 
 
 def test_sub_column_width_is_a_no_op():
     cfg = _Cfg(50)
     _apply_desktop_width(cfg, config.DesktopGeometry(usable_px=4, glyph_adv=8.0,
                                                      fit=True))
-    assert cfg.display.tooltip_width == 50
+    assert cfg.display.view_width == 50
 
 
 # ── Wiring: apply_canonical_width ────────────────────────────────────────────
@@ -113,7 +113,7 @@ def test_fit_overrides_canonical_and_sizes_graphs_from_the_desktop_advance(
     _publish(monkeypatch, tmp_path, "960 8.0 1\n")
     cfg = _Cfg()
     apply_canonical_width(cfg, 78)
-    assert cfg.display.tooltip_width == 120
+    assert cfg.display.view_width == 120
     assert cfg.pages.graph_width == 960           # 120 cols × 8 px
 
 
@@ -122,7 +122,7 @@ def test_without_fit_canonical_stands_and_desktop_advance_sizes_the_graphs(
     _publish(monkeypatch, tmp_path, "960 8.0 0\n")
     cfg = _Cfg()
     apply_canonical_width(cfg, 78)
-    assert cfg.display.tooltip_width == 78
+    assert cfg.display.view_width == 78
     assert cfg.pages.graph_width == round(78 * 8.0)   # the widget's own advance
 
 
@@ -132,5 +132,5 @@ def test_no_desktop_geometry_keeps_the_default_graph_width(monkeypatch):
     monkeypatch.setattr(config, "_read_desktop_geom", lambda: None)
     cfg = _Cfg(graph=315)
     apply_canonical_width(cfg, 78)
-    assert cfg.display.tooltip_width == 78
+    assert cfg.display.view_width == 78
     assert cfg.pages.graph_width == 315

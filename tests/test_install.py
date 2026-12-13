@@ -237,7 +237,7 @@ def test_root_without_a_session_prints_the_commands(sandbox):
     assert r.returncode == 0, r.stderr
     assert "No graphical session" in r.stdout
     assert "systemctl --user enable pirostats" in r.stdout
-    assert "First install: add the 'PiroStats' widget" in r.stdout
+    assert "First install: add the 'Cross Stats' widget" in r.stdout
     log = calls(sandbox)
     assert "kpackagetool6 --type Plasma/Applet --global --install" in log
     assert "systemctl" not in log and "runuser" not in log and "killall" not in log
@@ -388,7 +388,7 @@ def test_first_install_restarts_plasma_too(sandbox):
     log = calls(sandbox)
     assert "--install" in log and "--upgrade" not in log
     assert "systemctl --user restart plasma-plasmashell.service" in log
-    assert "First install: add the 'PiroStats' widget" in r.stdout
+    assert "First install: add the 'Cross Stats' widget" in r.stdout
 
 
 @needs_bash

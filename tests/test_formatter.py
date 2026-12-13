@@ -1,4 +1,4 @@
-from config import Config, Section, Surface
+from config import Config, Section, ViewLayout
 from formatter import PanelFormatter, _fmt_perc, _net_fmt, _normalize_separators, _val_cell, group_rows_into_blocks
 from mono_render import global_width_of
 from nl80211 import Rate as WifiRate
@@ -107,7 +107,7 @@ def test_string_row_caps_net_device_leaves_ip_raw():
 def _canonical_guard_cfg():
     cfg = Config()
     cfg.pages.order = []   # exclude the fixed processes-page fold — test the main page's maxed width alone
-    cfg.tooltip = Surface(sections=[Section(key="io", title="IO",
+    cfg.view = ViewLayout(sections=[Section(key="io", title="IO",
         items=["net_device_ip", "wifi_ssid_signal", "load_avg", "uptime", "cpu_freq", "cpu_temp"])])
     return cfg
 
@@ -124,7 +124,7 @@ def test_canonical_width_exceeds_short_content():
 
 
 def _guard_full_hw() -> HardwareInfo:
-    """Every piece of hardware present, so every tooltip item's gate passes and
+    """Every piece of hardware present, so every view item's gate passes and
     gets tested."""
     return HardwareInfo(
         cpu_temp_path="/x", cpu_freq_path="/x",
@@ -172,8 +172,8 @@ def _guard_readings(hi: bool) -> Readings:
     )
 
 
-def _tooltip_tokens():
-    """Every metric[:form] token eligible for the tooltip surface — the same
+def _view_tokens():
+    """Every metric[:form] token eligible for the view surface — the same
     enumeration `pirostats list-items` uses. So the guard below auto-covers any
     item added later, no hand-maintained list."""
     from metrics import METRICS
@@ -186,19 +186,19 @@ def _tooltip_tokens():
     return toks
 
 
-def test_canonical_width_covers_every_tooltip_item_guard():
-    """Registry-driven guard: for EVERY tooltip item, rendered alone so its row is
+def test_canonical_width_covers_every_view_item_guard():
+    """Registry-driven guard: for EVERY view item, rendered alone so its row is
     the whole width, canonical computed from an all-minimal reading must cover a
     render of an all-WIDE reading. A width-driving field added to an item but
     forgotten in _maxed_readings makes canonical(minimal) fall short here — a red
-    test instead of a silent tooltip resize in production. Auto-covers new items."""
+    test instead of a silent view resize in production. Auto-covers new items."""
     hw = _guard_full_hw()
     lo, hi = _guard_readings(hi=False), _guard_readings(hi=True)
     failures = []
-    for token in _tooltip_tokens():
+    for token in _view_tokens():
         cfg = Config()
         cfg.pages.order = []                     # no fixed processes-page fold
-        cfg.tooltip = Surface(sections=[Section(key="s", title="S", items=[token])])
+        cfg.view = ViewLayout(sections=[Section(key="s", title="S", items=[token])])
         fmt = PanelFormatter(cfg, hw)
         wide = global_width_of(group_rows_into_blocks(fmt._build_entries(hi)), 0)
         if wide == 0:
@@ -240,13 +240,13 @@ def test_std_never_attaches_bar_or_history_for_cpu_usage():
 
 def test_bar_html_for_empty_when_value_missing():
     fmt = _fmt()
-    fmt._cfg.bar_tooltip.width = 6
+    fmt._cfg.bar.width = 6
     assert traces.bar_html(fmt, None, (50, 70)) == ""
 
 
 def test_bar_html_for_empty_when_width_zero():
     fmt = _fmt()
-    fmt._cfg.bar_tooltip.width = 0
+    fmt._cfg.bar.width = 0
     assert traces.bar_html(fmt, 50, (50, 70)) == ""
 
 
@@ -259,14 +259,14 @@ def test_bar_spark_row_empty_when_only_bar_available():
     """The exact failure mode from the review finding: width=0 disables the
     bar but history is still available — must not produce a half-built row."""
     fmt = _fmt()
-    fmt._cfg.bar_tooltip.width = 0
+    fmt._cfg.bar.width = 0
     rows = traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark")
     assert rows == []
 
 
 def test_bar_spark_row_renders_when_both_available():
     fmt = _fmt()
-    fmt._cfg.bar_tooltip.width = 6
+    fmt._cfg.bar.width = 6
     rows = traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark")
     assert len(rows) == 1
     assert len(rows[0]) == 4  # label, bar, label, spark
@@ -276,7 +276,7 @@ def test_bar_row_and_spark_row_agree_with_bar_spark_row():
     """cpu_usage:bar/cpu_usage:spark (standalone) and cpu_usage:bar_spark (combined) must
     never disagree about whether cpu_usage currently has a bar/history."""
     fmt = _fmt()
-    fmt._cfg.bar_tooltip.width = 6
+    fmt._cfg.bar.width = 6
     assert traces.bar_row(fmt, 50, (50, 70), ident=Ident("cpu_usage", "bar")) != []
     assert traces.spark_row(fmt, [10, 20], "cpu_spark", ident=Ident("cpu_usage", "spark")) != []
     assert traces.bar_spark_row(fmt, "cpu", 50, (50, 70), [10, 20], "cpu_spark") != []
@@ -339,7 +339,7 @@ def _surface_cfg():
         Section(key="batteries", title="Batteries", items=["battery_sys"]),
         Section(key="load", title="Load", items=["uptime", "load_avg"]),
     ]
-    cfg.tooltip = Surface(sections=sections)
+    cfg.view = ViewLayout(sections=sections)
     return cfg
 
 
@@ -371,7 +371,7 @@ def test_system_section_keeps_uptime_and_load_then_lists_runtime_versions():
         "system_info_plasma": "Plasma", "system_info_frameworks": "KDE Frameworks",
         "system_info_qt": "Qt", "system_info_mesa": "Mesa", "system_info_vulkan": "Vulkan",
     })
-    cfg.tooltip = Surface(sections=[Section(
+    cfg.view = ViewLayout(sections=[Section(
         key="system", title="SYSTEM", items=["uptime", "load_avg", "system_info"]
     )])
     glyph = "\U000f033d"
@@ -385,7 +385,7 @@ def test_system_section_keeps_uptime_and_load_then_lists_runtime_versions():
             "vulkan": "1.4.363 / 1.4.354 (RADV)",
         },
     )
-    html = fmt.format_tooltip(readings)
+    html = fmt.format_view(readings)
     assert "SYSTEM" in html
     assert html.index("Uptime:") < html.index("Load avg:") < html.index("OS:")
     for value in ("Arch Linux", "7.2.11-arch1-1", "6.8.1", "6.31.0", "6.12.0",
@@ -589,21 +589,21 @@ def _wifi_fmt() -> PanelFormatter:
     return PanelFormatter(Config(), _bare_hw(net_device="wlan0", has_wifi=True))
 
 
-def test_wifi_rate_tooltip_is_one_right_aligned_value():
+def test_wifi_rate_view_is_one_right_aligned_value():
     row = _wifi_fmt()._wifi_rate(WifiRate(1152.8, 5, 2), "wifi_tx")
     assert [c.text for c in row[1:]] == ["MCS 5 NSS 2 1153 Mbit/s"]
 
 
-def test_wifi_rate_tooltip_keeps_one_space_before_the_rate_whatever_the_width():
+def test_wifi_rate_view_keeps_one_space_before_the_rate_whatever_the_width():
     """Regression: as two columns the gap was the row's leftover — none when the
     wifi row was the widest, two when another row was wider."""
     cfg = Config()
     cfg.pages.order = []
-    cfg.tooltip = Surface(sections=[Section(key="io", title="IO", items=["wifi_tx", "wifi_rx"])])
+    cfg.view = ViewLayout(sections=[Section(key="io", title="IO", items=["wifi_tx", "wifi_rx"])])
     fmt = PanelFormatter(cfg, _bare_hw(net_device="wlan0", has_wifi=True))
     r = Readings(wifi_tx=WifiRate(1234.0, 11, 11), wifi_rx=WifiRate(1234.0, 9, 9))
-    cfg.display.tooltip_width = fmt.canonical_width(r)
-    html = fmt.format_tooltip(r)
+    cfg.display.view_width = fmt.canonical_width(r)
+    html = fmt.format_view(r)
     assert "MCS11 NSS11 1234 Mbit/s" in html and "MCS 9 NSS 9 1234 Mbit/s" in html
 
 

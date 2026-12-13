@@ -1,16 +1,16 @@
-"""Pure-stdlib PNG charts for the tooltip (no Pillow/matplotlib).
+"""Pure-stdlib PNG charts for the view (no Pillow/matplotlib).
 
-The tooltip can show a raster image via a data: URI (Qt RichText won't take
+The view can show a raster image via a data: URI (Qt RichText won't take
 SVG — it crashes plasmashell). This module rasterizes a small area chart of a
 history series (cpu/mem/…) and encodes it as a PNG, entirely with zlib+struct.
 
 Only the plot geometry lives in the image — grid, filled area, top line. All
-text (title, legend, the current value) is normal tooltip HTML around it, like
+text (title, legend, the current value) is normal view HTML around it, like
 plasma-systemmonitor's graph box + text legend. So no font rasterization here.
 
 Colors are baked into the pixels (a rasterized image can't read the CSS the way
 the text cells do), so this file carries a small theme-agnostic palette: a
-transparent background and hues that read on both light and dark tooltips.
+transparent background and hues that read on both light and dark views.
 
 Rendered directly at target resolution (no supersampling): grid and area are
 axis-aligned and need no antialiasing, so only the top line is antialiased, by

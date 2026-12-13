@@ -21,7 +21,7 @@
 		"Id": "com.github.lucazade.pirostats",
 		"License": "GPL-2.0-or-later",
 		"Name": "Cross Stats",
-		"Version": "1.1.0",
+		"Version": "2.0.0",
 		"Website": "https://github.com/SKBlacksmith/CrossStats"
 	},
 	"X-Plasma-API-Minimum-Version": "6.0"

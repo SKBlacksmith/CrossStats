@@ -98,7 +98,7 @@ METRICS: dict[str, Metric] = dict([
 
     # ── disks (multi-instance) ──
     _m("hd_temp",    needs={"hd_temp"},    forms=_VALUE_PAIR),
-    _m("disk_usage", needs={"disk_usage"}),                   # GB is intrinsic in the tooltip
+    _m("disk_usage", needs={"disk_usage"}),                   # GB is intrinsic in the view
     _m("disk_smart", needs={"disk_smart"}, forms=_PAIR),
 
     # ── gpu ──
@@ -119,7 +119,7 @@ METRICS: dict[str, Metric] = dict([
 
     # ── fans / batteries (multi-instance for the first three) ──
     _m("fan_speed",   needs={"fan_speed"},   gate=_g_fan, forms=_VALUE_PAIR),
-    _m("battery_sys", needs={"battery_sys"}, gate=_g_battery_sys),  # rate/limit is intrinsic in the tooltip
+    _m("battery_sys", needs={"battery_sys"}, gate=_g_battery_sys),  # rate/limit is intrinsic in the view
     _m("battery_mouse", needs={"battery_mouse"}, gate=_g_battery_mouse),
     _m("battery_kbd",   needs={"battery_kbd"},   gate=_g_battery_kbd),
 

@@ -19,10 +19,10 @@
 		<entry name="fontFamily" type="string">
 			<default></default>
 		</entry>
-		<entry name="tooltipFontSize" type="int">
+		<entry name="fontSize" type="int">
 			<default>11</default>
 		</entry>
-		<entry name="tooltipLineHeight" type="double">
+		<entry name="lineHeight" type="double">
 			<default>1.05</default>
 		</entry>
 		<entry name="bold" type="bool">

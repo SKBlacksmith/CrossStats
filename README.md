@@ -1,7 +1,8 @@
-# PiroStats
+# Cross Stats
 
 System stats on your **KDE Plasma desktop**, in a rich, paginated widget — driven
-by a lightweight Python daemon.
+by a lightweight Python daemon. A fork of [PiroStats](https://github.com/lucazade/pirostats)
+by Luca Forina, with desktop-only enforcement, per-interface networking and WAN info.
 
 <table>
   <tr>
@@ -14,10 +15,10 @@ by a lightweight Python daemon.
   </tr>
 </table>
 
-PiroStats renders CPU, memory, drives, GPU, temperatures, batteries, network and
+Cross Stats renders CPU, memory, drives, GPU, temperatures, batteries, network and
 load as HTML that a bundled Plasma applet displays. The daemon runs in memory and
-atomically writes the widget's HTML to /tmp, and the applet just cats it, so
-there are **zero process forks in the hot path**.
+atomically writes the widget's HTML to `$XDG_RUNTIME_DIR/pirostats`, and the applet
+just cats it, so there are **zero process forks in the hot path**.
 
 ## Features
 
@@ -59,8 +60,8 @@ there are **zero process forks in the hot path**.
 ## Install
 
 ```bash
-git clone https://github.com/lucazade/pirostats.git
-cd pirostats
+git clone https://github.com/SKBlacksmith/CrossStats.git
+cd CrossStats
 ./install.sh
 ```
 
@@ -77,11 +78,25 @@ paths as the AUR package); `DESTDIR` stages the files in a folder without touchi
 the system. `/usr/share/pirostats/` keeps a copy of `uninstall.sh` and the commit
 it was installed from.
 
-Then add the widget: **right-click the desktop → Add Widgets → search "PiroStats"**.
+Then add the widget: **right-click the desktop → Add Widgets → search "Cross Stats"**.
 
 install.sh restarts plasmashell (a couple of seconds, the desktop reloads) so the widget shows up in the list and an upgraded applet is reloaded. Re-run it to upgrade.
 Remove everything with uninstall.sh (or `/usr/share/pirostats/uninstall.sh`, which
 needs no clone).
+
+## Upgrading from 1.x
+
+2.0 is desktop-only and the config sections were renamed. Your settings are kept,
+but a config copied before 2.0 needs two edits:
+
+- `[tooltip]` and its per-section tables are now `[view]`; `[bar_tooltip]`,
+  `[spark_tooltip]` and `[braille_tooltip]` are now `[bar]`, `[spark]` and
+  `[braille]`. The old names still load (the daemon warns on its log), so nothing
+  goes blank, but rename them to keep the log quiet.
+- `[panel]`, `[panel_horizontal]`, `[panel_vertical]` and `[column_panel]` no
+  longer exist: the widget cannot live in a panel. If it is in one, remove it there
+  and add it to the desktop — a panel placement now shows a "Desktop only" notice
+  instead of a cramped strip.
 
 ## Configuration
 
@@ -111,7 +126,7 @@ re-adapts the daemon on the next poll — no restart needed.
 
 ```bash
 pirostats render                    # render to text in the terminal (no daemon)
-pirostats render --page processes   # render one tooltip deep-dive page (processes|cpu_cores|connections|fastfetch|graphs)
+pirostats render --page processes   # render one view deep-dive page (processes|cpu_cores|connections|fastfetch|graphs)
 pirostats probe                     # hardware discovery + raw readings
 pirostats list-items                # valid metric:form tokens
 pirostats profiling                 # per-item timing and cache state
@@ -125,6 +140,10 @@ renders the stats as monospace-aligned HTML; the applet in plasmoid/ displays it
 and publishes its own width and glyph advance back to the daemon, which sizes the
 view (and the graphs page) to them. See [docs/](docs/) for the design (DESIGN.md), layout
 (LAYOUT.md), item catalogue (ITEMS.md) and performance (PERFORMANCE.md) notes.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each release and how to upgrade.
 
 ## License & credits
 

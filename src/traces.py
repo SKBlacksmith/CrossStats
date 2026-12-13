@@ -61,7 +61,7 @@ def bar_html(f, v: Optional[int], thr: tuple[int, int]) -> str:
     there's no value or the bar is disabled (width ≤ 0)."""
     if v is None:
         return ""
-    cfg = f._cfg.bar_tooltip
+    cfg = f._cfg.bar
     if cfg.width <= 0:
         return ""
     filled = min(v * cfg.width // 100, cfg.width)
@@ -83,7 +83,7 @@ def spark_html(f, history: Optional[list[int]], hist_name: str) -> str:
     no history buffer yet."""
     if history is None:
         return ""
-    cfg    = f._cfg.spark_tooltip
+    cfg    = f._cfg.spark
     thr    = getattr(f._cfg.thresholds, hist_name)
     length = cfg.cpu_spark_length if hist_name == "cpu_spark" else cfg.mem_spark_length
     recent = history[-length:]
@@ -133,7 +133,7 @@ def braille_html(f, history: Optional[list[int]], prefix: str,
     page width; the per-core buffer is sized to match (see sensors)."""
     if history is None:
         return ""
-    cfg      = f._cfg.braille_tooltip
+    cfg      = f._cfg.braille
     base_len = chars if chars is not None else (cfg.cpu_braille_length if prefix == "cpu"
                                                 else cfg.mem_braille_length)
     length   = base_len * BRAILLE_LENGTH_MULTIPLIER

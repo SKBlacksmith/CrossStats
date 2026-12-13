@@ -1,4 +1,4 @@
-"""Tooltip page counter, shared by the daemon and the `page` wheel command.
+"""Page counter, shared by the daemon and the `page` wheel command.
 
 Kept dependency-free (stdlib only) so `pirostats page next|prev` — fired once per
 mouse-wheel notch — starts fast, without dragging in the sensor/formatter stack

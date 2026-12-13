@@ -6,7 +6,7 @@
 
 # ── Display ───────────────────────────────────────────────────────────────────
 # The daemon's two cadences, plus the inspection aid. Everything else is scoped
-# to a surface, a page or a form, and lives in its own section below.
+# to the view, a page or a form, and lives in its own section below.
 
 [display]
 poll_interval    = 1.5 # rewrite of the widget HTML
@@ -18,7 +18,7 @@ overlay          = false
 
 
 # ── Widget sections ───────────────────────────────────────────────────────────
-# A surface is an ordered list of typed sections, each with a per-section title
+# The view is an ordered list of typed sections, each with a per-section title
 # and an ordered list of item names. Listing an item enables it; list order =
 # render order. An item shows only if listed AND its hardware is present, so
 # lists can be generous. A section with no visible item collapses entirely,
@@ -31,43 +31,43 @@ overlay          = false
 # The width is derived, never configured: every page sizes to the main page's
 # canonical (max) width.
 
-[tooltip]
+[view]
 order = ["cpumem", "drives", "gpu", "thermal", "batteries", "io", "system"]
 
-[tooltip.cpumem]
+[view.cpumem]
 title = "CPU & MEM"
 items = ["cpu_usage:braille_value", "mem_usage", "swap_usage", "cpu_freq"]
 
-[tooltip.drives]
+[view.drives]
 title = "DRIVES"
 items = ["disk_usage", "disk_smart:pair"]
 
-[tooltip.gpu]
+[view.gpu]
 title = "GPU"
 items = ["gpu_nvidia_usage", "gpu_nvidia_mem_usage", "gpu_nvidia_dec_usage",
          "gpu_amd_usage", "gpu_amd_mem_usage", "gpu_amd_freq",
          "gpu_intel_usage", "gpu_intel_freq", "gpu_intel_dec_usage", "screen_brightness"]
 
-[tooltip.thermal]
+[view.thermal]
 title = "THERMAL"
 items = ["cpu_temp", "gpu_nvidia_temp", "gpu_amd_temp", "hd_temp:pair", "fan_speed:pair",
          "gpu_nvidia_fan_speed", "gpu_amd_fan_speed"]
 
-[tooltip.batteries]
+[view.batteries]
 title = "BATTERIES"
 items = ["battery_sys", "battery_mouse", "battery_kbd"]
 
-[tooltip.io]
+[view.io]
 title = "I/O"
 items = ["disk_io", "net_speed", "net_device_ip", "wifi_ssid_signal"]
 
-[tooltip.system]
+[view.system]
 title = "SYSTEM"
 items = ["uptime", "load_avg", "system_info"]
 
 
 # ── Pages ─────────────────────────────────────────────────────────────────────
-# Tooltip deep-dive pages reached by scrolling the widget; the full stats view is
+# View deep-dive pages reached by scrolling the widget; the full stats view is
 # always first and is not listed here. Available: processes, cpu_cores,
 # connections, fastfetch, graphs. order = [] leaves just the full view, no pager.
 
@@ -80,10 +80,10 @@ graph_history_length = 60
 
 
 # ── Forms ─────────────────────────────────────────────────────────────────────
-# Size knobs of the :bar / :spark / :braille forms, per surface. Whether a form
+# Size knobs of the :bar / :spark / :braille forms. Whether a form
 # renders at all is decided by the item lists above, never here.
 
-[bar_tooltip]
+[bar]
 width      = 10
 # height = strip thickness in px (font-size of the █/░ glyphs; Qt ignores CSS
 # height); 0 = inherit the widget's font.
@@ -93,11 +93,11 @@ width      = 10
 # display.history_interval) with independent widths, in characters. Spark is
 # colored by [thresholds].cpu_spark/mem_spark; braille uses a gradient.
 
-[spark_tooltip]
+[spark]
 cpu_spark_length = 10
 mem_spark_length = 10
 
-[braille_tooltip]
+[braille]
 cpu_braille_length = 10
 mem_braille_length = 10
 

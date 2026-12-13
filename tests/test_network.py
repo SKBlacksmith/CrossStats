@@ -1,4 +1,4 @@
-from config import Config, Surface, Section, load_config
+from config import Config, ViewLayout, Section, load_config
 from formatter import PanelFormatter
 from sensors import HardwareInfo, Readings
 
@@ -24,7 +24,7 @@ def test_configured_interfaces_are_loaded_in_order(tmp_path):
 def test_configured_network_speed_rows_identify_each_interface():
     cfg = Config()
     cfg.network.interfaces = ["eno1", "wlp4s0"]
-    cfg.tooltip = Surface(sections=[Section(key="io", items=["net_speed"])])
+    cfg.view = ViewLayout(sections=[Section(key="io", items=["net_speed"])])
     fmt = PanelFormatter(cfg, _bare_hw())
     readings = Readings(net_speeds={"eno1": (1200, 2400), "wlp4s0": (0, 50)})
 

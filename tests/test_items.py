@@ -1,4 +1,4 @@
-from config import Config, NotificationConfig, Section, Surface
+from config import Config, NotificationConfig, Section, ViewLayout
 from registry import needed_capabilities, unknown_item_names
 
 
@@ -12,7 +12,7 @@ def _cfg(items=(), **notif_on):
     """Config with only the given items and every notification off except those
     in notif_on=True — so needed_capabilities is deterministic and isolable."""
     cfg = Config()
-    cfg.tooltip = Surface(sections=[Section(key="m", items=list(items))])
+    cfg.view = ViewLayout(sections=[Section(key="m", items=list(items))])
     flags = {f: False for f in _NOTIF_FIELDS}
     flags.update(notif_on)
     cfg.notifications = NotificationConfig(**flags)

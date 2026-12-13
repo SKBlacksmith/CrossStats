@@ -80,7 +80,7 @@ def _render() -> str:
     # Match the runtime: the width is the derived canonical, not the raw config
     # value (now 0/auto), so the golden reflects the real width.
     apply_canonical_width(cfg, fmt.canonical_width(r))
-    return fmt.format_tooltip(r)
+    return fmt.format_view(r)
 
 
 def test_golden_render(monkeypatch):
@@ -94,11 +94,11 @@ def test_golden_render(monkeypatch):
     # shipped defaults.
     monkeypatch.setattr(config, "detect_machine", lambda machines: None)
     out = _render()
-    path = GOLDEN / "tooltip.html"
+    path = GOLDEN / "view.html"
     if os.environ.get("UPDATE_GOLDEN"):
         path.write_text(out)
         pytest.skip("golden regenerated")
     assert out == path.read_text(), (
-        "Rendered HTML differs from snapshot tooltip.html — if intended, regenerate with "
+        "Rendered HTML differs from snapshot view.html — if intended, regenerate with "
         "UPDATE_GOLDEN=1"
     )

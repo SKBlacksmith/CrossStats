@@ -16,7 +16,7 @@ from typing import Callable
 import pages
 from pagestate import (PAGE_FILE, NPAGES_FILE, read_page as _read_page,
                        set_page as _set_page, step_page)
-from runtime import DESKTOP_GEOM_FILE, TOOLTIP_FILE, ensure_dirs
+from runtime import DESKTOP_GEOM_FILE, VIEW_FILE, ensure_dirs
 from config import (Config, apply_canonical_width, default_config_path,
                     load_config, machine_source_paths, resolve_style)
 from formatter import PanelFormatter
@@ -27,21 +27,21 @@ from sensors import (
     discover_hardware, needs_periph_rescan, read_top_process_page, rescan_peripherals,
 )
 
-# The runtime tree — TOOLTIP_FILE (what the applet cats) and DESKTOP_GEOM_FILE
+# The runtime tree — VIEW_FILE (what the applet cats) and DESKTOP_GEOM_FILE
 # (what it publishes) — is runtime.py's; see there for why the HTML file sits
 # alone in a directory. Writing it is what drives a repaint: the applet watches
 # that directory, it doesn't poll.
 # The one-shot render file (inspection) is outside the runtime dir, both because
 # it is human-facing output a user opens by hand and because `pirostats render`
 # must never touch the file a running daemon is writing — nor wake its watcher.
-RENDER_TOOLTIP_FILE = Path("/tmp/pirostats_render_tooltip.html")
+RENDER_VIEW_FILE = Path("/tmp/pirostats_render_view.html")
 # Color-scheme source: which stylesheet to serve (dark vs light) is read from
 # here and watched by mtime, so switching the Global Theme hot-reloads the CSS.
 KDEGLOBALS   = Path.home() / ".config/kdeglobals"
 # DESKTOP_GEOM_FILE carries the widget's real text-area width, glyph advance and
 # fit flag; watched by mtime so a resize or a font change (both move those
 # numbers) re-renders: they drive the fit mode and size the graphs page.
-# PAGE_FILE / NPAGES_FILE (the tooltip page counter and its wrap bound) and the
+# PAGE_FILE / NPAGES_FILE (the view page counter and its wrap bound) and the
 # read/set/step helpers live in the stdlib-only `pagestate` module, so the wheel
 # command stays cheap and its read-modify-write is flock-serialized. Imported
 # above as PAGE_FILE, NPAGES_FILE, _read_page, _set_page, step_page.
@@ -215,14 +215,14 @@ def _write_atomic(path: Path, content: str) -> None:
 
 
 def _render_page(fmt: PanelFormatter, r: Readings, css: str, active: list, idx: int) -> str:
-    """Tooltip HTML for page `idx` of `active`, with the pager row. Index 0 is
+    """view HTML for page `idx` of `active`, with the pager row. Index 0 is
     the full formatter view; the rest wrap a command's/table's output in the same
     shell. The pager is centered on the body's monospace width (page 0 gets that
     width from the formatter, the deep-dive pages from their text)."""
     n = len(active)
     if idx == 0:
         # Page 0 already opens with its own section headers — no page title there.
-        return fmt.format_tooltip(r, css=css, pager_fn=lambda w: pages.pager_html(0, w, n))
+        return fmt.format_view(r, css=css, pager_fn=lambda w: pages.pager_html(0, w, n))
     page = active[idx]
     title = pages.title_html(page)
     pager_fn = lambda w: pages.pager_html(idx, w, n)   # noqa: E731
@@ -234,12 +234,12 @@ def _render_page(fmt: PanelFormatter, r: Readings, css: str, active: list, idx: 
         return fmt.format_top_process(r, css=css, header=title, pager_fn=pager_fn)
     if page.render == "graphs":
         return fmt.format_graphs(r, css=css, header=title, pager_fn=pager_fn)
-    return fmt.format_page(pages.page_inner(page, idx, n, fmt._cfg.display.tooltip_width),
+    return fmt.format_page(pages.page_inner(page, idx, n, fmt._cfg.display.view_width),
                            css=css, header=title)
 
 
-def _render_tooltip(fmt: PanelFormatter, r: Readings, css: str, active: list) -> str:
-    """Tooltip HTML for the currently selected page. A deep-dive page's body is
+def _render_view(fmt: PanelFormatter, r: Readings, css: str, active: list) -> str:
+    """view HTML for the currently selected page. A deep-dive page's body is
     built only while it's selected (the loop reads the page each poll), so it
     costs nothing while on the full view."""
     return _render_page(fmt, r, css, active, _read_page() % len(active))
@@ -255,7 +255,7 @@ def _publish_pages(cfg: Config) -> list:
 
 def _cleanup(signum, frame):
     try:
-        TOOLTIP_FILE.unlink(missing_ok=True)
+        VIEW_FILE.unlink(missing_ok=True)
         PAGE_FILE.unlink(missing_ok=True)
         NPAGES_FILE.unlink(missing_ok=True)
     except Exception:
@@ -320,8 +320,8 @@ def run_probe(cfg_path: Path | None) -> None:
     print()
 
 
-def _tooltip_html_for_render(fobj: PanelFormatter, r: Readings, css: str, page: str | None) -> str:
-    """The tooltip markup run_render prints. `page` None → the full view; a
+def _view_html_for_render(fobj: PanelFormatter, r: Readings, css: str, page: str | None) -> str:
+    """The view markup run_render prints. `page` None → the full view; a
     deep-dive page id (any REGISTRY page, regardless of pages.order) → that
     page alone, wrapped in a two-page pager so the deep-dive dispatch and the
     pager row render exactly as in the daemon. The graphs page still emits its
@@ -336,7 +336,7 @@ def run_render(cfg_path: Path | None, fmt: str = "text",
                page: str | None = None) -> None:
     """One-shot render of the widget view, then exits. `fmt` picks how: 'text' =
     HTML stripped to stdout (quick terminal read), 'html' = real markup in
-    /tmp/pirostats_render_tooltip.html (inspection in a viewer/qml). Production
+    /tmp/pirostats_render_view.html (inspection in a viewer/qml). Production
     rendering (machine overrides, real colors) — the inspection overlay is a
     live-widget aid, watched via the config, not this one-shot.
     `page` picks a deep-dive page to render (any REGISTRY id, even one not in
@@ -371,15 +371,15 @@ def run_render(cfg_path: Path | None, fmt: str = "text",
         # In production none of this applies: font and background come from
         # the widget's QML.
         css += (' body { background: #000; color: #fff; }'
-                ' .tooltip { font-family: "NotoSansM Nerd Font Mono", monospace; }')
+                ' .view { font-family: "NotoSansM Nerd Font Mono", monospace; }')
         print("── HTML written ──────────────────────────────────────────────")
-        RENDER_TOOLTIP_FILE.write_text(_tooltip_html_for_render(fobj, r, css, page), encoding="utf-8")
-        print(f"  tooltip: {RENDER_TOOLTIP_FILE}")
+        RENDER_VIEW_FILE.write_text(_view_html_for_render(fobj, r, css, page), encoding="utf-8")
+        print(f"  view:    {RENDER_VIEW_FILE}")
         return
 
     label = page if page else "full"
-    print(f"── Tooltip output ({label}) ──────────────────────────────────")
-    print(_strip_html(_tooltip_html_for_render(fobj, r, css, page)))
+    print(f"── View output ({label}) ──────────────────────────────────────")
+    print(_strip_html(_view_html_for_render(fobj, r, css, page)))
 
 
 TIMING_THRESHOLD_MS = 0.5   # items below this are folded into "other negligible"
@@ -442,7 +442,7 @@ def _print_cache_state(state: DaemonState, hw: HardwareInfo, cfg: Config) -> Non
 
 
 PROFILE_OUT_FILE     = Path("/tmp/pirostats_profile_out")
-PROFILE_TOOLTIP_FILE = Path("/tmp/pirostats_profile_tooltip")
+PROFILE_VIEW_FILE = Path("/tmp/pirostats_profile_view")
 
 
 def run_profile(cfg_path: Path | None) -> None:
@@ -478,11 +478,11 @@ def run_profile(cfg_path: Path | None) -> None:
 
     runs = (("cold", "Cold poll (empty cache)"), ("warm", "Warm poll (valid cache)"))
     summary: dict[str, dict[str, float]] = {}
-    last_r = last_tooltip = None
+    last_r = last_view = None
 
     for key, label in runs:
         sensor_t: dict[str, float] = {}
-        tooltip_t: dict[str, float] = {}
+        view_t: dict[str, float] = {}
 
         t = time.perf_counter()
         r = collect(state, hw, cfg, timings=sensor_t)
@@ -490,21 +490,21 @@ def run_profile(cfg_path: Path | None) -> None:
         apply_canonical_width(cfg, fmt.canonical_width(r))
 
         t = time.perf_counter()
-        tooltip = fmt.format_tooltip(r, timings=tooltip_t)
-        tooltip_ms = (time.perf_counter() - t) * 1000
+        view = fmt.format_view(r, timings=view_t)
+        view_ms = (time.perf_counter() - t) * 1000
 
-        summary[key] = {"collect": collect_ms, "tooltip": tooltip_ms}
-        last_r, last_tooltip = r, tooltip
+        summary[key] = {"collect": collect_ms, "view": view_ms}
+        last_r, last_view = r, view
 
         print("═" * 70)
         print(f"  {label.upper()}")
         print("═" * 70)
         _print_timings("collect() by section", sensor_t, collect_ms)
-        _print_timings("format_tooltip() by item", tooltip_t, tooltip_ms)
+        _print_timings("format_view() by item", view_t, view_ms)
 
-    # ── Deep-dive tooltip pages (mouse-wheel): built only while that page is
+    # ── Deep-dive deep-dive pages (mouse-wheel): built only while that page is
     #    shown, NOT every poll, and fastfetch is TTL-cached — so this is a
-    #    per-page worst case, not steady-state cost. Page 0 is format_tooltip()
+    #    per-page worst case, not steady-state cost. Page 0 is format_view()
     #    above. Cache cleared first so command pages actually run. ─────────────
     page_t: dict[str, float] = {}
     pages._cache.clear()
@@ -520,11 +520,11 @@ def run_profile(cfg_path: Path | None) -> None:
         elif page.render == "graphs":
             fmt.format_graphs(last_r)
         else:
-            pages.page_inner(page, i, len(active), cfg.display.tooltip_width)
+            pages.page_inner(page, i, len(active), cfg.display.view_width)
         page_t[page.label] = (time.perf_counter() - t) * 1000
 
     print("═" * 70)
-    print("  TOOLTIP PAGES (deep-dive body, only while that page is shown)")
+    print("  VIEW PAGES (deep-dive body, only while that page is shown)")
     print("═" * 70)
     _print_timings("page body build (cold, uncached)", page_t, sum(page_t.values()))
 
@@ -546,13 +546,13 @@ def run_profile(cfg_path: Path | None) -> None:
 
     try:
         t = time.perf_counter()
-        _write_atomic(PROFILE_TOOLTIP_FILE, last_tooltip)
+        _write_atomic(PROFILE_VIEW_FILE, last_view)
         overhead["write_atomic"] = (time.perf_counter() - t) * 1000
     finally:
         PROFILE_OUT_FILE.unlink(missing_ok=True)
-        PROFILE_TOOLTIP_FILE.unlink(missing_ok=True)
+        PROFILE_VIEW_FILE.unlink(missing_ok=True)
         PROFILE_OUT_FILE.with_suffix(".tmp").unlink(missing_ok=True)
-        PROFILE_TOOLTIP_FILE.with_suffix(".tmp").unlink(missing_ok=True)
+        PROFILE_VIEW_FILE.with_suffix(".tmp").unlink(missing_ok=True)
 
     overhead_ms = sum(overhead.values())
 
@@ -570,7 +570,7 @@ def run_profile(cfg_path: Path | None) -> None:
         ("discover_hardware()", discovery_ms, None),
         ("PanelFormatter()", formatter_init_ms, None),
         ("collect()", summary["cold"]["collect"], summary["warm"]["collect"]),
-        ("format_tooltip()", summary["cold"]["tooltip"], summary["warm"]["tooltip"]),
+        ("format_view()", summary["cold"]["view"], summary["warm"]["view"]),
         ("loop overhead", overhead_ms, None),
     ]
     for name, cold, warm in rows:
@@ -579,7 +579,7 @@ def run_profile(cfg_path: Path | None) -> None:
         else:
             saved = cold - warm
             print(f"  {name:<24}{cold:>10.2f}ms{warm:>10.2f}ms{saved:>12.2f}ms")
-    steady_state = summary["warm"]["collect"] + summary["warm"]["tooltip"] + overhead_ms
+    steady_state = summary["warm"]["collect"] + summary["warm"]["view"] + overhead_ms
     print(f"  {'steady-state loop total':<24}{steady_state:>22.2f}ms")
     print()
 
@@ -608,13 +608,13 @@ def run_daemon(cfg_path: Path | None) -> None:
     boot_t0 = time.monotonic()   # reference for all [boot] timings, incl. discover
 
     ensure_dirs()
-    TOOLTIP_FILE.unlink(missing_ok=True)
+    VIEW_FILE.unlink(missing_ok=True)
     _set_page(0)   # a fresh daemon always starts on the full view
 
     cfg = load_config(cfg_path)
     hw  = discover_hardware(cfg)
     fmt = PanelFormatter(cfg, hw)
-    active = _publish_pages(cfg)   # tooltip page list, rebuilt on every config reload
+    active = _publish_pages(cfg)   # deep-dive page list, rebuilt on every config reload
 
     # The inspection overlay is config-driven ([display] overlay): load_config
     # flags cfg.display.overlay, and here we key style-overlay.css off it. It's
@@ -649,7 +649,7 @@ def run_daemon(cfg_path: Path | None) -> None:
     # They fill in on the first normal poll below.
     r = collect(state, hw, cfg, skip_slow=True)
     apply_canonical_width(cfg, fmt.canonical_width(r))
-    _write_atomic(TOOLTIP_FILE, _render_tooltip(fmt, r, css, active))
+    _write_atomic(VIEW_FILE, _render_view(fmt, r, css, active))
     print(f"[boot] first paint at +{(time.monotonic() - boot_t0) * 1000:.0f}ms", flush=True)
     _log_boot_ready(r, boot_pending, boot_t0)   # fast sensors: timed to the first paint
 
@@ -737,7 +737,7 @@ def run_daemon(cfg_path: Path | None) -> None:
                 fmt = PanelFormatter(cfg, hw)  # rebuild if hw changed
 
         r     = collect(state, hw, cfg)
-        # Re-fit the tooltip floor to the main page's canonical (max) width each
+        # Re-fit the view floor to the main page's canonical (max) width each
         # poll: cheap (one synthetic build), and it picks up config reloads, a
         # disk hotplug or a geom change without a dedicated trigger. Stable across
         # polls since _maxed_readings ignores the live values.
@@ -754,10 +754,10 @@ def run_daemon(cfg_path: Path | None) -> None:
         # this process's life, or once every watched sensor has reported once.
         _log_boot_ready(r, boot_pending, boot_t0)
 
-        _write_atomic(TOOLTIP_FILE, _render_tooltip(fmt, r, css, active))
+        _write_atomic(VIEW_FILE, _render_view(fmt, r, css, active))
         last_page = _read_page()
 
-        # Sleep until the next poll in small steps, re-rendering the tooltip at
+        # Sleep until the next poll in small steps, re-rendering the view at
         # once if the page changed under us (mouse-wheel) so switching feels
         # instant instead of lagging up to a full poll_interval. Command pages
         # re-run their command; page 0 reuses this poll's readings.
@@ -774,7 +774,7 @@ def run_daemon(cfg_path: Path | None) -> None:
                 # previous poll's stale list (which would resize a beat later).
                 if active[page % len(active)].render == "top_process":
                     r.top_process_full = read_top_process_page(state) or r.top_process_full
-                _write_atomic(TOOLTIP_FILE, _render_tooltip(fmt, r, css, active))
+                _write_atomic(VIEW_FILE, _render_view(fmt, r, css, active))
 
 
 def run_list_items() -> None:
@@ -792,7 +792,7 @@ def run_list_items() -> None:
 
 
 def run_page(step: str) -> None:
-    """Mouse-wheel command: step the tooltip page ±1 with wrap-around. Delegates
+    """Mouse-wheel command: step the view page ±1 with wrap-around. Delegates
     to pagestate.step_page, which wraps against the active page count the daemon
     publishes to NPAGES_FILE (so it needn't parse config), is a no-op when no
     deep-dive pages are configured, and flock-serializes the read-modify-write so
@@ -833,7 +833,7 @@ def main() -> None:
     p_render = sub.add_parser("render", parents=[common],
                               help="One-shot render of the widget view, then exits")
     p_render.add_argument("--format", choices=("text", "html"), default="text", dest="fmt",
-                          help="text = stripped to stdout; html = /tmp/pirostats_render_tooltip.html (default: text)")
+                          help="text = stripped to stdout; html = /tmp/pirostats_render_view.html (default: text)")
     p_render.add_argument("--page", choices=("full", *pages.REGISTRY), default=None,
                           help="Render a deep-dive page (any page, even one not in pages.order) "
                                "instead of the full view. Image pages (graphs) show only their "
@@ -852,7 +852,7 @@ def main() -> None:
     p_wan.add_argument("file", help="Path of the JSON file to write (the [wan_info] file)")
 
     p_page = sub.add_parser("page",
-                            help="Switch the tooltip page (bind to the widget's mouse-wheel commands)")
+                            help="Switch the view page (bind to the widget's mouse-wheel commands)")
     p_page.add_argument("step", choices=("next", "prev"),
                         help="Move to the next/previous page (wraps around)")
     sub.add_parser("click",

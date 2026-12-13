@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import os
-import re
+import sys
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -76,11 +76,11 @@ def _from_dict(cls, data: dict):
 
 # ── Config dataclasses ────────────────────────────────────────────────────────
 
-# Built-in lower bound for the tooltip width (monospace columns): keeps the
-# tooltip from looking cramped on a sparse config, before the main page's
+# Built-in lower bound for the view width (monospace columns): keeps the
+# view from looking cramped on a sparse config, before the main page's
 # canonical width (usually larger) takes over. Not a user knob — a sensible
-# minimum. See DisplayConfig.tooltip_width / config.apply_canonical_width.
-TOOLTIP_WIDTH_FLOOR = 30
+# minimum. See DisplayConfig.view_width / config.apply_canonical_width.
+VIEW_WIDTH_FLOOR = 30
 
 # Upper bound for the desktop fit, in monospace columns: a stretched widget on a
 # wide screen must not turn every row into a ruler with the value glued to the far
@@ -94,13 +94,13 @@ class DisplayConfig:
     history_interval: float = 1.5       # cadence at which the shared history buffer takes one sample, independent of poll_interval. Read by every consumer of that buffer: the spark and braille forms, and the graphs page (so a spark's time window = its length × this).
     language: str = "en"                # label language: loads lang/<language>.toml (i18n); see Config.labels
     top_process_name_max_len: int = 20  # compact top_process item (Top 1/2/3) only: truncate its comm names past this (0 = off). Its names are /proc/stat comm, kernel-capped at 15, so this only bites below 15; the processes PAGE names from cmdline and sizes its own elastic column. Not in config.toml.
-    tooltip_width: int = TOOLTIP_WIDTH_FLOOR  # the RESOLVED widget width every page + the graphs PNG render to = max(TOOLTIP_WIDTH_FLOOR, main-page canonical). Set at runtime by apply_canonical_width ← PanelFormatter.canonical_width (the widest content on this machine), so the pages all size to the main view and none resizes as content fluctuates. The default is the bare floor, used until it's computed. Not from config.toml.
+    view_width: int = VIEW_WIDTH_FLOOR  # the RESOLVED widget width every page + the graphs PNG render to = max(VIEW_WIDTH_FLOOR, main-page canonical). Set at runtime by apply_canonical_width ← PanelFormatter.canonical_width (the widest content on this machine), so the pages all size to the main view and none resizes as content fluctuates. The default is the bare floor, used until it's computed. Not from config.toml.
     overlay: bool = False               # inspection overlay: style-overlay.css's per-cell diagnostic backgrounds on the live widget. Toggle here (hot-reloaded), watch it on the widget. Off in production.
 
 
 @dataclass
 class PagesConfig:
-    """The tooltip's deep-dive pages: which ones the mouse wheel cycles through,
+    """The view's deep-dive pages: which ones the mouse wheel cycles through,
     and the knobs of the only page that has any (graphs). The full stats view is
     always page 0 and is never listed in `order`."""
     # Deep-dive pages in wheel order; this lists what follows page 0. Remove/reorder
@@ -108,18 +108,18 @@ class PagesConfig:
     # are ignored.
     order: list[str] = field(default_factory=lambda: ["processes", "cpu_cores", "connections", "fastfetch"])
     graph_history_length: int = 60      # samples the graphs page's history charts keep; only extends the shared cpu/mem history buffer when "graphs" is enabled (see sensors._read_cpu_usage/_read_mem_usage)
-    graph_width: int = 315              # graphs page PNG width in px. AUTO-derived (= display.tooltip_width cols × the tooltip glyph advance the plasmoid publishes) so the charts match the main page's width at any tooltip font size; this default is the fallback until a geom with the tooltip advance arrives. Not set in config.toml.
+    graph_width: int = 315              # graphs page PNG width in px. AUTO-derived (= display.view_width cols × the view glyph advance the plasmoid publishes) so the charts match the main page's width at any view font size; this default is the fallback until a geom with the view advance arrives. Not set in config.toml.
 
 
 @dataclass
 class BarConfig:
     """Visual-only knobs for the cpu_usage:bar/mem_usage:bar bar — whether it
-    renders at all is decided by the item in [tooltip], not by anything here
+    renders at all is decided by the item in [view], not by anything here
     (see traces.bar_row).
 
     height is the bar glyphs' font-size in px (Qt RichText ignores CSS height,
     so the visual height of '█'/empty is its font-size); 0 = inherit the
-    surface default, no inline style emitted.
+    view default, no inline style emitted.
 
     Only the bar's size lives here: its glyphs are the form itself, fixed as
     traces.BAR_FILL_CHAR/BAR_EMPTY_CHAR, and its colour is CSS."""
@@ -155,7 +155,7 @@ class BrailleConfig:
 BRAILLE_LENGTH_MULTIPLIER = 2
 
 
-# ── Sections (tooltip structure) ──────────────────────────────────────────────
+# ── Sections (view structure) ──────────────────────────────────────────────
 # The view is an ordered list of typed Sections; each Section has a title and
 # an ordered list of item names (membership = the item is enabled; list order =
 # render order). Whether an item actually shows is membership AND its hardware
@@ -170,7 +170,7 @@ class Section:
 
 
 @dataclass
-class Surface:
+class ViewLayout:
     sections: list[Section] = field(default_factory=list)
 
     def has(self, name: str) -> bool:
@@ -357,10 +357,10 @@ class WanInfoConfig:
 @dataclass
 class Config:
     display: DisplayConfig = field(default_factory=DisplayConfig)
-    bar_tooltip: BarConfig = field(default_factory=BarConfig)
-    spark_tooltip: SparkConfig = field(default_factory=SparkConfig)
-    braille_tooltip: BrailleConfig = field(default_factory=BrailleConfig)
-    tooltip: Surface = field(default_factory=Surface)
+    bar: BarConfig = field(default_factory=BarConfig)
+    spark: SparkConfig = field(default_factory=SparkConfig)
+    braille: BrailleConfig = field(default_factory=BrailleConfig)
+    view: ViewLayout = field(default_factory=ViewLayout)
     pages: PagesConfig = field(default_factory=PagesConfig)
     thresholds: ThresholdConfig = field(default_factory=ThresholdConfig)
     notify_thresholds: NotifyThresholds = field(default_factory=NotifyThresholds)
@@ -368,7 +368,7 @@ class Config:
     # Glyphs (theme, style/icons.toml) and labels (i18n, lang/<language>.toml):
     # flat metric→string tables, loaded from external files like style-dark.css —
     # NOT part of the config, no override. labels["delimiter"] separates label
-    # and value in the tooltip; labels["history"] is the history side of combos.
+    # and value in the view; labels["history"] is the history side of combos.
     icons: dict = field(default_factory=dict)
     labels: dict = field(default_factory=dict)
     sensors: SensorOverrides = field(default_factory=SensorOverrides)
@@ -443,21 +443,21 @@ def _resolve_items(sec: dict) -> list[str]:
     return items
 
 
-def _parse_surface(raw_surface: dict) -> Surface:
-    """Build a Surface from a [tooltip] table: `order` (+ a machine's
+def _parse_view_layout(raw_layout: dict) -> ViewLayout:
+    """Build a ViewLayout from a [view] table: `order` (+ a machine's
     `order_add`) lists section keys in render order; each key maps to a section
     sub-table with `title` and `items`."""
-    order = list(raw_surface.get("order", []))
-    for k in raw_surface.get("order_add", []):
+    order = list(raw_layout.get("order", []))
+    for k in raw_layout.get("order_add", []):
         if k not in order:
             order.append(k)
     sections: list[Section] = []
     for key in order:
-        sec = raw_surface.get(key)
+        sec = raw_layout.get(key)
         if not isinstance(sec, dict):
             continue
         sections.append(Section(key=key, title=sec.get("title", ""), items=_resolve_items(sec)))
-    return Surface(sections=sections)
+    return ViewLayout(sections=sections)
 
 
 # ── Desktop geometry: the widget's real width + glyph advance ────────────────
@@ -517,22 +517,22 @@ def _apply_desktop_width(cfg: "Config", desk: DesktopGeometry | None) -> None:
     cols = int(desk.usable_px / desk.glyph_adv)
     if cols <= 0:
         return
-    cfg.display.tooltip_width = max(TOOLTIP_WIDTH_FLOOR, min(cols, DESKTOP_WIDTH_MAX))
+    cfg.display.view_width = max(VIEW_WIDTH_FLOOR, min(cols, DESKTOP_WIDTH_MAX))
 
 
 def apply_canonical_width(cfg: "Config", canonical: int) -> None:
-    """Resolve the tooltip width the pages render to = max(TOOLTIP_WIDTH_FLOOR,
+    """Resolve the view width the pages render to = max(VIEW_WIDTH_FLOOR,
     canonical), then re-derive the graphs PNG width from it. `canonical` comes from
     PanelFormatter.canonical_width (which needs a formatter + readings, so this
     can't run inside load_config); the daemon/render call it once cfg, hw and a
     readings snapshot exist. 0 = skip (nothing to measure), leaving the default.
 
-    tooltip_width is written fresh from the FLOOR each call (not read back), so a
+    view_width is written fresh from the FLOOR each call (not read back), so a
     shrinking canonical — a disk unmounted, the interface shortened — lowers the
     width again instead of the field ratcheting up against its own previous max."""
     d = cfg.display
     if canonical > 0:
-        d.tooltip_width = max(TOOLTIP_WIDTH_FLOOR, canonical)
+        d.view_width = max(VIEW_WIDTH_FLOOR, canonical)
     desk = _read_desktop_geom()
     # Only in fit mode: replaces the canonical with the width the widget really
     # has. No-op for a desktop widget without fit.
@@ -542,7 +542,7 @@ def apply_canonical_width(cfg: "Config", canonical: int) -> None:
     # than its text would stretch it for good.
     adv = desk.glyph_adv if desk is not None else None
     if adv:
-        cfg.pages.graph_width = round(d.tooltip_width * adv)
+        cfg.pages.graph_width = round(d.view_width * adv)
 
 
 def machines_path_for(config_path: Path) -> Path:
@@ -579,6 +579,32 @@ def _load_machines(config_path: Path | None) -> dict:
     return machines
 
 
+# 2.0 renamed the view's sections and the form blocks: [tooltip] -> [view] and
+# [bar_tooltip]/[spark_tooltip]/[braille_tooltip] -> [bar]/[spark]/[braille].
+# A config copied before that would otherwise parse to an EMPTY view, so the old
+# names are still read (with a warning) instead of silently rendering nothing.
+_LEGACY_SECTIONS = {
+    "tooltip": "view",
+    "bar_tooltip": "bar",
+    "spark_tooltip": "spark",
+    "braille_tooltip": "braille",
+}
+
+
+def _accept_legacy_sections(raw: dict) -> dict:
+    """Map the pre-2.0 section names onto their current ones, warning once."""
+    for old, new in _LEGACY_SECTIONS.items():
+        if old not in raw:
+            continue
+        if new in raw:
+            raw.pop(old)          # the current name wins; the old one is dead weight
+        else:
+            raw[new] = raw.pop(old)
+            print(f"pirostats: config section [{old}] is now [{new}] — please rename it",
+                  file=sys.stderr)
+    return raw
+
+
 def load_config(path: Path | None = None) -> Config:
     """Load config.toml (+ the matching machines.toml block) into a Config."""
     # Machine files feed off the ORIGINAL path arg: None → the default resolution
@@ -598,6 +624,7 @@ def load_config(path: Path | None = None) -> Config:
     machine = detect_machine(machines)
     if machine:
         raw = _deep_merge(raw, machines[machine])
+    raw = _accept_legacy_sections(raw)
 
     # Glyphs and labels are external files like style-dark.css, resolved against
     # the asset roots (not the config path): style/icons.toml (theme, XDG-
@@ -608,10 +635,10 @@ def load_config(path: Path | None = None) -> Config:
 
     cfg = Config(
         display        = _build_section(DisplayConfig,        raw, "display"),
-        bar_tooltip    = _build_section(BarConfig,            raw, "bar_tooltip"),
-        spark_tooltip  = _build_section(SparkConfig,          raw, "spark_tooltip"),
-        braille_tooltip = _build_section(BrailleConfig,       raw, "braille_tooltip"),
-        tooltip        = _parse_surface(raw.get("tooltip", {})),
+        bar    = _build_section(BarConfig,            raw, "bar"),
+        spark  = _build_section(SparkConfig,          raw, "spark"),
+        braille = _build_section(BrailleConfig,       raw, "braille"),
+        view        = _parse_view_layout(raw.get("view", {})),
         pages          = _build_section(PagesConfig,          raw, "pages"),
         thresholds     = _build_section(ThresholdConfig,      raw, "thresholds"),
         notify_thresholds = _build_section(NotifyThresholds,  raw, "notify_thresholds"),
@@ -627,20 +654,20 @@ def load_config(path: Path | None = None) -> Config:
         wan_info       = _build_section(WanInfoConfig,       raw, "wan_info"),
         machine        = machine or "",
     )
-    # graph_width (the graphs PNG width) tracks the resolved tooltip_width, so it's
+    # graph_width (the graphs PNG width) tracks the resolved view_width, so it's
     # derived by apply_canonical_width once the canonical is known — not here, where
-    # tooltip_width is still the bare floor. Its default stands until then.
+    # view_width is still the bare floor. Its default stands until then.
     _drop_unknown_items(cfg)
     return cfg
 
 
-def _drop_items(surface: Surface, bad: set[str], what: str) -> None:
-    """Remove `bad` from every section of `surface` and say so once on stderr.
+def _drop_items(layout: ViewLayout, bad: set[str], what: str) -> None:
+    """Remove `bad` from every section of `layout` and say so once on stderr.
     An emptied section is left in place — the render collapses empty ones on
     its own."""
     if not bad:
         return
-    for sec in surface.sections:
+    for sec in layout.sections:
         sec.items = [it for it in sec.items if it not in bad]
     import sys
     print(f"[config] {what}, dropped: {', '.join(sorted(bad))}", file=sys.stderr, flush=True)
@@ -652,4 +679,4 @@ def _drop_unknown_items(cfg: Config) -> None:
     entries rather than items, so unknown_item_names spares them. Local import
     so the config schema isn't coupled to the registry at module level."""
     from registry import unknown_item_names
-    _drop_items(cfg.tooltip, unknown_item_names(cfg.tooltip.item_set()), "unknown items")
+    _drop_items(cfg.view, unknown_item_names(cfg.view.item_set()), "unknown items")

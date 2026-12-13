@@ -25,11 +25,11 @@ pirostats/ (src/)      ← Python package
   render_model.py        ← Cell/Row/Block model + Ident (item-<metric> form-<form>) + threshold→CSS class
   mono_render.py         ← serializes blocks into table-free monospace HTML
   formatter.py           ← orchestrates: token → rows (via registry.render) → string;
-                           also renders the whole-page tooltip views (top_process, cpu_cores, graphs)
+                           also renders the whole-page view views (top_process, cpu_cores, graphs)
   chart.py               ← pure-stdlib PNG area charts (zlib) for the graphs page
-  pages.py               ← tooltip deep-dive pages: registry, command runners, colorizers, pager
+  pages.py               ← deep-dive pages: registry, command runners, colorizers, pager
   notifier.py            ← sends D-Bus notifications when thresholds are exceeded
-  daemon.py              ← main loop, writes <runtime>/tooltip.html
+  daemon.py              ← main loop, writes <runtime>/view.html
   runtime.py             ← where those files live: the per-user runtime tree ($XDG_RUNTIME_DIR/pirostats)
 
 pirostats              ← entry point: starts daemon.main() (subcommands)
@@ -38,7 +38,7 @@ pirostats              ← entry point: starts daemon.main() (subcommands)
 The plasmoid (`<runtime>` = `$XDG_RUNTIME_DIR/pirostats`, resolved on both sides
 independently — the daemon via `runtime.py`, the applet via QStandardPaths — so the
 path is written down in no config file; see runtime.py for the directory layout):
-- **The view**: `cat <runtime>/tooltip.html`
+- **The view**: `cat <runtime>/view.html`
 - **Mouse wheel**: `pirostats page prev|next` — steps the page counter
 - **Geometry**: writes `<runtime>/state/geom-desktop` (`<usable-width-px>
   <glyph-advance-px> <fit 0|1>`, via `output.width` + `TextMetrics`) — the only
@@ -51,15 +51,15 @@ the runtime directory (inotify, via a FolderListModel) and `cat`s only when the 
 actually writes, so the one rate in the system is `display.poll_interval` and a frame
 never ages on disk waiting for a tick to notice it.
 
-### Tooltip pages
+### Deep-dive pages
 
-The tooltip is paged: index 0 is the full stats view, followed by the deep-dive
+The view is paged: index 0 is the full stats view, followed by the deep-dive
 pages configured in `pages.order` (see the README). A tiny counter file
 (`<runtime>/state/page`) is written by the `page` command and read by the loop
 each poll; `<runtime>/state/npages` (published by the daemon) lets `page` wrap
 without parsing the config. The active list is `pages.build_pages()` — the full
 view plus the configured, known ids. Rendering splits three ways: the full view
-via `formatter.format_tooltip`, the formatter-rendered pages (top_process,
+via `formatter.format_view`, the formatter-rendered pages (top_process,
 cpu_cores, graphs) via dedicated `formatter.format_*` methods (they need
 thresholds / braille / readings), and the plain command pages (connections,
 fastfetch) via `pages.page_inner`, which runs the command and optionally
@@ -94,7 +94,7 @@ dependency (stdlib `tomllib` from Python 3.11, Arch ships 3.11+).
 ```toml
 # [display] holds only what is global: the two cadences and the inspection
 # overlay. Anything scoped to the view, a page or a form lives in its own
-# section, so the file descends by scope: display → tooltip → pages → forms →
+# section, so the file descends by scope: display → view → pages → forms →
 # thresholds and the rest.
 [display]
 poll_interval    = 1.5     # seconds between polls (rewrites the HTML file)
@@ -105,10 +105,10 @@ history_interval = 1.5     # history buffer cadence, independent of poll: read b
 # width, config.apply_canonical_width — replaced by the widget's own usable
 # width when fit mode is on (it publishes width + glyph advance to
 # <runtime>/state/geom-desktop). Only the visual lengths live in the TOML.
-[spark_tooltip]   # + [braille_tooltip] (2 samples/character)
+[spark]   # + [braille] (2 samples/character)
 cpu_spark_length = 10
 mem_spark_length = 10
-[bar_tooltip]
+[bar]
 width      = 10       # the █/░ glyphs are the form itself, fixed in traces.py
 # height   = 0        # strip thickness in px (0 = inherit the widget's font)
 
@@ -120,17 +120,17 @@ width      = 10       # the █/░ glyphs are the form itself, fixed in traces.
 # only what it has; a section with no visible item collapses entirely.
 # Machine blocks override per section key (items / items_add / items_remove,
 # and order_add). `pirostats list-items` lists the available names.
-[tooltip]
+[view]
 order = ["cpumem", "drives", "gpu", "thermal", "batteries", "io", "system"]
-[tooltip.cpumem]
+[view.cpumem]
 title = "━━━ Cpu & Mem ━━━"
 items = ["cpu_usage:spark_value", "mem_usage:spark_value", "cpu_freq"]
-[tooltip.drives]
+[view.drives]
 title = "━━━ Drives ━━━"
 items = ["disk_usage", "disk_smart:pair"]
 # ...other sections: gpu, thermal, batteries, io, load
 
-# The tooltip's deep-dive pages: `order` is what the wheel cycles through after
+# The view's deep-dive pages: `order` is what the wheel cycles through after
 # page 0 (the full view, never listed). [] = no pager. Its own knobs live here
 # rather than in [display] — graph_history_length is the graphs page's alone.
 [pages]
@@ -284,7 +284,7 @@ HTML from one data source (color is a CSS class name, defined only in
 
 ```python
 class PanelFormatter:
-    def format_tooltip(self, r: Readings, css: str = "", timings=None) -> str:
+    def format_view(self, r: Readings, css: str = "", timings=None) -> str:
         """The view: glyph+word labels, sections with a title, colors via CSS class."""
 ```
 
@@ -298,7 +298,7 @@ dispatch table in `registry.py` is keyed by `(metric, form)`. Regular items are
 building blocks from `items.py` (`label`/`value`/`spark`/…); irregular ones
 (string-join combos, bar+spark, batteries, top_process) are explicit exception
 functions in the same table. `render()` computes the `Ident` (metric + form,
-with BAR resolved for orientation) and threads it to the cells, which write the
+with BAR resolved) and threads it to the cells, which write the
 final two-axis class `.item-<metric>.form-<form>`. `_render_item`/`_available`
 are thin delegates; the known metrics are the canonical set (`load_config`
 warns about unrecognized tokens). Adding a regular item = one row in the dispatch.
@@ -310,7 +310,7 @@ two-per-row grid of the `pair` form (`_disk_smart_pair`, `_hd_temp_pair`,
 metrics of `net_speed`/`disk_io` in `_dual_rate_rows`; the corresponding
 exception functions pass only the differences (source, label format, value
 cell). The boundary is deliberate: *structural* duplication (identical layout
-logic repeated) is centralized, not legitimate variety. The bar/column/spark/
+logic repeated) is centralized, not legitimate variety. The bar/spark/
 braille forms — the "own-skeleton" percentage encodings — live together in
 `src/traces.py` as free `(f, …)` functions (the shape the registry uses),
 collapsed onto one combined-row skeleton and one standalone builder; the simple
@@ -378,7 +378,7 @@ def run_daemon(cfg_path):
     # Non-blocking first paint: skip_slow skips the slow cold sensors,
     # the widget is populated in ~70ms instead of staying blank for ~1-2s.
     r = collect(state, hw, cfg, skip_slow=True)
-    _write_atomic(TOOLTIP_FILE, fmt.format_tooltip(r, css=css))
+    _write_atomic(VIEW_FILE, fmt.format_view(r, css=css))
 
     while True:
         start = time.monotonic()
@@ -389,13 +389,13 @@ def run_daemon(cfg_path):
         cfg, fmt = _maybe_reload(...)
         r = collect(state, hw, cfg)
         notif = check_and_notify(r, cfg, notif, hw)
-        _write_atomic(TOOLTIP_FILE, fmt.format_tooltip(r, css=css))
+        _write_atomic(VIEW_FILE, fmt.format_view(r, css=css))
         time.sleep(max(0, cfg.display.poll_interval - (time.monotonic() - start)))
 ```
 
 `_write_atomic`: writes to `.tmp` then `os.replace()` — atomic, no race
-condition with the plasmoid's `cat`. `TOOLTIP_FILE` (runtime.py) is
-`<runtime>/tooltip.html`. The rename is also what the applet's watcher sees;
+condition with the plasmoid's `cat`. `VIEW_FILE` (runtime.py) is
+`<runtime>/view.html`. The rename is also what the applet's watcher sees;
 renaming over the target swaps the inode, which is why the applet watches the
 directory rather than the file.
 
@@ -501,7 +501,7 @@ uptime ≥ TTL instead of triggering it immediately.)
 Subcommands that don't require the daemon to be running: they perform a single
 poll (or not even that) and then exit.
 - `probe`: probes the hardware and prints every raw reading, **no render**.
-- `render`: renders the view. `--format text|html` (default text → stdout; html → `/tmp/pirostats_render_tooltip.html`), `--page` for one deep-dive page. Production CSS (the inspection overlay is a live-widget aid, not a render flag).
+- `render`: renders the view. `--format text|html` (default text → stdout; html → `/tmp/pirostats_render_view.html`), `--page` for one deep-dive page. Production CSS (the inspection overlay is a live-widget aid, not a render flag).
 - `profiling`: timing report (cold/warm cache, per-section/per-item).
 - `list-items`: lists the available metrics and the forms each supports.
 
@@ -526,8 +526,8 @@ cpu_temp:     61 °C
 mem_usage:    58 %
 ...
 
-── Tooltip output ───────────────────────────────────────────
-<formatted tooltip output>
+── View output ───────────────────────────────────────────
+<formatted view output>
 ```
 
 ---
@@ -542,7 +542,7 @@ identical.
 
 Output traits: Nerd Font glyphs, color as a **CSS class** (never ANSI codes;
 the style lives in `style-dark.css`), colored block sparks `▁▂▃▄▅▆▇█` and braille,
-bars (`█` filled, configurable `░` empty), sectioned tooltip with title and
+bars (`█` filled, configurable `░` empty), sectioned view with title and
 color, column alignment via `&nbsp;` padding (see `docs/LAYOUT.md`).
 
 ---

@@ -3,7 +3,7 @@ pkgname=pirostats-git
 _reponame=pirostats
 pkgver=0
 pkgrel=1
-pkgdesc="System stats in the KDE Plasma panel and a paginated tooltip, rendered by an in-memory Python daemon"
+pkgdesc="System stats on the KDE Plasma desktop, rendered by an in-memory Python daemon"
 arch=('any')
 url="https://github.com/lucazade/pirostats"
 license=('GPL-2.0-or-later')
@@ -14,8 +14,8 @@ depends=('python' 'python-psutil' 'python-gobject' 'plasma-workspace')
 # Every optional feature degrades to "absent" when its tool is missing.
 optdepends=('python-nvidia-ml-py: NVIDIA GPU metrics (preferred, low-overhead NVML)'
             'nvidia-utils: NVIDIA GPU metrics via nvidia-smi (fallback when python-nvidia-ml-py is absent)'
-            'iproute2: the "connections" tooltip page (ss)'
-            'fastfetch: the "fastfetch" tooltip page'
+            'iproute2: the "connections" deep-dive page (ss)'
+            'fastfetch: the "fastfetch" deep-dive page'
             'hidapi: wireless mouse/keyboard battery (Logitech Bolt/Unifying HID)')
 makedepends=('git')
 provides=('pirostats')
