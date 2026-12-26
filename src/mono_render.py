@@ -68,17 +68,14 @@ def _span(cell: Cell) -> str:
 
 @dataclass
 class _Plan:
-    kind: str          # "left" | "rightval" | "centermid" | "twopair"
+    kind: str          # "left" | "rightval" | "twopair"
     natural_width: int
     html: str = ""     # for "left": the full pre-rendered content
-    left_html: str = ""    # for "rightval"/"centermid": label (left) column(s)
+    left_html: str = ""    # for "rightval": label (left) column(s)
     left_width: int = 0
-    val_html: str = ""     # for "rightval"/"centermid": the right-aligned value cell
+    val_html: str = ""     # for "rightval": the right-aligned value cell
     val_width: int = 0
     cells: Optional[Row] = None  # for "twopair": the 4 cells (label,val,label,val)
-    mid_html: str = ""     # for "centermid": the middle cell to center
-    mid_width: int = 0
-    val_col_width: int = 0  # for "centermid": block-wide value width (right zone)
 
 
 def _is_two_pair(row: Row) -> bool:
@@ -114,20 +111,7 @@ def _render_cols(cells: list[Cell], widths: list[int]) -> tuple[str, int]:
     return "".join(out), sum(widths)
 
 
-def _plan_row(row: Row, widths: list[int], val_col_width: int = 0) -> _Plan:
-    if len(row) == 3 and row[2].align == "right" and row[1].align == "center":
-        # disk_usage: label | used/total | percent. The middle cell is centered
-        # in the gap between the label column and the value's right zone (its
-        # block-wide column width, so a lone "100%" doesn't shift the others).
-        lbl_html, lbl_w = _render_cols(row[:1], widths[:1])
-        mid_w, val_w = _cell_width(row[1]), _cell_width(row[2])
-        return _Plan(
-            kind="centermid", natural_width=lbl_w + mid_w + max(val_w, val_col_width),
-            left_html=lbl_html, left_width=lbl_w,
-            mid_html=_span(row[1]), mid_width=mid_w,
-            val_html=_span(row[2]), val_width=val_w, val_col_width=val_col_width,
-        )
-
+def _plan_row(row: Row, widths: list[int]) -> _Plan:
     if len(row) == 1:
         cell = row[0]
         # A lone cell (e.g. a section title) renders left-aligned —
@@ -172,15 +156,33 @@ def _emit(plan: _Plan, global_width: int) -> str:
     if plan.kind == "rightval":
         mid = global_width - plan.left_width - plan.val_width
         return f"<div>{plan.left_html}{_pad(mid)}{plan.val_html}</div>"
-    if plan.kind == "centermid":
-        # Region between the label column and the value's right zone; center the
-        # middle block in it, then pad out to the value's true right edge.
-        region = global_width - plan.val_col_width - plan.left_width
-        left   = (region - plan.mid_width) // 2
-        after  = global_width - plan.val_width - plan.left_width - left - plan.mid_width
-        return (f"<div>{plan.left_html}{_pad(left)}{plan.mid_html}"
-                f"{_pad(after)}{plan.val_html}</div>")
     return f"<div>{plan.html}</div>"
+
+
+def _effective_widths(blocks: list[Block]) -> list[list[int]]:
+    """Per-block column widths, with the aux column stretched to one view-wide
+    right edge.
+
+    Blocks exist so rows of different shapes never share a column layout, but the
+    aux column (strips, GB pairs, the turbo word) should still end on the same
+    vertical in every section: a block whose labels are shorter gets a wider aux
+    column, keeping `label + aux` constant. The label column itself stays per
+    block, so the view does not get wider — only the padding moves."""
+    per_block = [_col_widths(block) for block in blocks]
+
+    def has_aux_column(block: Block, bw: list[int]) -> bool:
+        return (len(bw) >= 2
+                and all(len(row) == 3 and _cell_role(row[1]) == "aux" for row in block.rows))
+
+    aux_end = 0
+    for block, bw in zip(blocks, per_block):
+        if has_aux_column(block, bw):
+            aux_end = max(aux_end, bw[0] + bw[1])
+    return [
+        [bw[0], max(bw[1], aux_end - bw[0]), bw[2]]
+        if has_aux_column(block, bw) else bw
+        for block, bw in zip(blocks, per_block)
+    ]
 
 
 def global_width_of(blocks: list[Block], min_width: int = 0) -> int:
@@ -189,12 +191,9 @@ def global_width_of(blocks: list[Block], min_width: int = 0) -> int:
     a footer (the pager) within the same width the body was padded to, anchored
     to the content instead of the (resize-laggy) widget box."""
     width = min_width
-    for block in blocks:
-        widths = _col_widths(block)
-        val_col_width = max((_cell_width(row[-1]) for row in block.rows
-                             if len(row) >= 2 and row[-1].align == "right"), default=0)
+    for block, widths in zip(blocks, _effective_widths(blocks)):
         for row in block.rows:
-            width = max(width, _plan_row(row, widths, val_col_width).natural_width)
+            width = max(width, _plan_row(row, widths).natural_width)
     return width
 
 
@@ -203,28 +202,8 @@ def render_blocks_monospace(blocks: list[Block], min_width: int = 0) -> str:
     # width becomes the shared right edge all value cells align to.
     laid_out: list[tuple[Optional[str], list[_Plan]]] = []
     global_width = min_width  # floor: keep the surface from shrinking below this
-    # Right edge of the aux column, shared by every block. A block whose labels
-    # are shorter gets a wider aux column, so strips and GB pairs end on one
-    # vertical across sections — without widening the view, because the label
-    # column stays per block (only its width is added to the aux one).
-    aux_end = 0
-    block_widths: list[list[int]] = []
-    for block in blocks:
-        bw = _col_widths(block)
-        block_widths.append(bw)
-        if len(bw) >= 2 and all(len(row) == 3 and _cell_role(row[1]) == "aux"
-                                for row in block.rows):
-            aux_end = max(aux_end, bw[0] + bw[1])
-    for block, block_widths in zip(blocks, block_widths):
-        widths = block_widths
-        if len(widths) >= 2 and all(len(row) == 3 and _cell_role(row[1]) == "aux"
-                                    for row in block.rows):
-            widths = [widths[0], max(widths[1], aux_end - widths[0]), widths[2]]
-        # Block-wide width of the right-aligned value column: centermid rows
-        # center against it so values of different widths keep the slashes aligned.
-        val_col_width = max((_cell_width(row[-1]) for row in block.rows
-                             if len(row) >= 2 and row[-1].align == "right"), default=0)
-        plans = [_plan_row(row, widths, val_col_width) for row in block.rows]
+    for block, widths in zip(blocks, _effective_widths(blocks)):
+        plans = [_plan_row(row, widths) for row in block.rows]
         for p in plans:
             global_width = max(global_width, p.natural_width)
         laid_out.append((block.separator_size, plans))

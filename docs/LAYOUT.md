@@ -8,14 +8,18 @@ based on its *shape*, not its cell count.
 ## The rules that govern everything
 
 1. **Shape decides, not cell count.** What matters is how the last cell is
-   aligned. Last one right-aligned → `rightval`; but if it's a 3-cell row with
-   the middle cell marked `center` → `centermid` (the middle one centers, see
-   below). Four cells with the values in position 1 and 3 right-aligned →
+   aligned. Last one right-aligned → `rightval` (the common case: label, optional
+   aux, value). Four cells with the values in position 1 and 3 right-aligned →
    `twopair`. A single cell → `left` (a section title included).
 2. **Automatic, flush columns.** Every group of identically-shaped rows
    (a block) measures its own widths (the max per column) and the columns sit
    flush: if you want a gap, put it in the text (e.g. the label's `:`).
-3. **A single right edge for everything.** The widest row across the entire
+3. **One aux column for the whole view.** Blocks keep their own label width, but
+   the aux column is stretched so that `label + aux` is the same in every block
+   (see `_effective_widths`): strips, GB pairs, the turbo word and the disk
+   volumes end on a single vertical across sections. Only the padding moves — the
+   view does not get wider.
+4. **A single right edge for everything.** The widest row across the entire
    surface is measured (`global_width`) and every value aligns to that edge, so
    percentages stay column-aligned even across different blocks.
 
@@ -66,26 +70,22 @@ Same single-cell shape: the inline bars (`*:bar`) and the history sparks
 Label and extra are padded to their own columns; only the value floats to the
 right edge.
 
-### 3 cells — `centermid` (disk_usage: label + used/total + value)
+### 3 cells — `rightval` with a volume column (disk_usage, mem_usage, swap_usage)
 
 ```
-│ 󰄫 Backup:     504G / 838G      63%  │
-│ 󰄫 Root:        56G / 77G       76%  │
-└┬───────┘   └─────┬─────┘     └┬─┘
- │                 │            └─ value (%), at the right edge
- │                 └─ used/total block centered between label and value,
- │                    "used" right-aligned and "total" left-aligned → the `/` stays column-aligned
+│ 󰄫 Backup:        504G / 838G      63%  │
+│ 󰄫 Root:           56G / 77G       76%  │
+└┬───────┘      └─────┬─────┘     └┬─┘
+ │                    │            └─ value (%), at the right edge
+ │                    └─ used/total, right-aligned in the aux column;
+ │                       "used" right-aligned and "total" left-aligned inside it,
+ │                       so the `/` lands on the same column for every disk
  └─ label, its own column
 ```
 
-Variant of `rightval` for when the middle cell asks for `align="center"`
-(only `disk_usage`): instead of sitting flush against the label, it **centers**
-in the space between the label column and the value zone. Two details keep it
-clean: (a) the `disk_space` cell right-aligns "used" and left-aligns "total" to
-widths shared across all disks, so every cell has the same width and the `/`
-lands on the same column; (b) centering is measured against the **block's
-value-column width** (not the single row's), so a wider `100%` elsewhere
-doesn't shift the slashes on the other rows.
+The volume cell (`disk_space`, `mem_space`, `swap_space`) is right-aligned in the
+aux column like the strips are, so every row of the section ends its aux content
+on one vertical (see rule 3).
 
 ### 4 cells — `twopair` (net_speed, disk_io: two pairs on the same row)
 

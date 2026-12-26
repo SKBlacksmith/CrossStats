@@ -616,8 +616,8 @@ class PanelFormatter:
 
         used_w/total_w (max widths across all disks, computed by the caller)
         right-align "used" and left-align "total": the `/` characters line up
-        vertically and every cell has the same width, so the block stays
-        centerable as a unit (see disk_space + centermid in mono_render)."""
+        vertically and every cell has the same width, so the whole column reads
+        as one block (see disk_space + _effective_widths in mono_render)."""
         if used_gb is None or total_gb is None:
             return ""
         used_str, total_str = f"{used_gb:g}G", f"{total_gb:g}G"

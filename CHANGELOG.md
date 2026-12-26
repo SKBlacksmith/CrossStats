@@ -3,31 +3,29 @@
 Versions are `X.Y.Z`: a patch is a fix or cosmetic pass, a minor adds
 functionality, a major removes or renames something you already depend on.
 
-## 2.1.2
+## 2.2.0
 
-- **`Peak core` reads "cpu4 ⣀⣀" — the core's name before its strip**, not after:
-  the id first is the order the eye expects, and the strip stays the row's
-  rightmost content.
-- **Both strips line up.** `braille()` and `peak_core_aux()` right-align their
-  cell, so the strip ends at the shared aux column's right edge in every row: the
-  `Cpu usage` strip and the `Peak core` strip start and end at the same x, with
-  the core's name occupying the padding to their left.
+Everything that went into the widget after 2.1.0, reviewed as one package (the
+interim 2.1.1/2.1.2 numbers were per-edit patches, never tagged; they are folded
+in here).
 
-## 2.1.1
-
-- **Peak core row aligned, and it now carries the history strip.** The core id
-  used `pad_right`, and the rich-text engine drops a trailing `&nbsp;` at the end
-  of the aux span: the row rendered one column short and its percentage sat a
-  character left of the section's value column (measured on the desktop: 18 px
-  off). It is `pad_left` now, like `mem_space`, which also restores the missing
-  space after `Peak core:`.
-- **`Peak core` gets the braille history** (`cpu_core_max_history`, sampled at
-  `display.history_interval`, same buffer sizing as `cpu_history`) so the row
-  reads like `Cpu usage`: a strip that stays low and jumps when a core pins.
-  The canonical width reserves the full strip, so the widget does not grow while
-  the buffer fills.
-- **`swap_usage` shows used / total GB**, like `mem_usage` (`Swap usage: 1.2G / 8G
-  15%`); zram counts as swap. GB values print without a trailing `.0`.
+- **`Peak core` row, finished.** The core's name comes BEFORE its strip
+  (`Peak core: cpu 4 ⣀⣀⣀⣀ 8%`) and is right-justified to two places, so the row
+  no longer shifts a character as the busy core crosses 9 → 10. The row carries
+  the same braille history as `Cpu usage` (`cpu_core_max_history`, sampled at
+  `display.history_interval`).
+- **One aux column for the whole view.** Blocks still group rows by shape, but the
+  aux column's right edge is shared: a block whose labels are shorter gets a wider
+  aux column, keeping `label + aux` constant. Strips, GB pairs, the turbo word and
+  the disk volumes therefore end on one vertical in every section, without
+  widening the view.
+- **`swap_usage` shows used / total GB** like `mem_usage` (`1.2G / 8G  15%`); zram
+  counts as swap. GB values print without a trailing `.0`.
+- **`load_avg` moved into `CPU & MEM`** (it was in `SYSTEM`; one row, not two).
+  Shipped default only — an existing user config keeps its own item list.
+- **`centermid` removed.** `disk_usage`'s used/total cell is right-aligned now, so
+  no row asks for a centred middle cell; the layout variant, its plan fields and
+  its docs went with it.
 
 ## 2.1.0
 
