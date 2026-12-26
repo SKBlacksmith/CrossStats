@@ -95,6 +95,10 @@ METRICS: dict[str, Metric] = dict([
     _m("cpu_freq",  needs={"cpu_freq", "cpu_turbo"}),
     _m("cpu_turbo", needs={"cpu_turbo"}, gate=_g_cpu_turbo),
     _m("cpu_temp",  needs={"cpu_temp"},  gate=_g_cpu_temp),
+    # The busiest core, next to the (averaged) cpu_usage: one thread pinned at
+    # 100% reads as ~8% on a 12-thread average, which is exactly how a runaway
+    # snapper/backup job hides from the widget.
+    _m("cpu_core_max", needs={"cpu_core_max"}),
 
     # ── disks (multi-instance) ──
     _m("hd_temp",    needs={"hd_temp"},    forms=_VALUE_PAIR),

@@ -4,6 +4,7 @@
 
 delimiter            = ":"
 cpu_usage            = "Cpu usage"
+cpu_core_max         = "Peak core"
 mem_usage            = "Mem usage"
 swap_usage           = "Swap usage"
 cpu_freq             = "Cpu freq"

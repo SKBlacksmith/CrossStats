@@ -3,6 +3,20 @@
 Versions are `X.Y.Z`: a patch is a fix or cosmetic pass, a minor adds
 functionality, a major removes or renames something you already depend on.
 
+## 2.1.0
+
+- **New item `cpu_core_max`** — the busiest core, next to the averaged `cpu_usage`.
+  `cpu_usage` is a machine-wide `/proc/stat` average, so a single pinned thread
+  (snapper's hourly cleanup, a backup, an indexer) reads as ~8% on a 12-thread
+  machine while the package goes to 95 °C — measured on Firebat with
+  `taskset -c 0 yes`: widget 8-11%, core 0 at 100%, 60 → 92 °C in 7 seconds.
+  The row names the core and colors the number per core (`[thresholds].cpu_core_max`,
+  default `[70, 90]`). Shipped `[view.cpumem]` enables it; delete the entry to
+  drop the row. No config migration needed — an existing `items` list simply
+  doesn't have it.
+- The per-core read now also happens when only this item is enabled (before it
+  was gated on the `cpu_cores` page).
+
 ## 2.0.1
 
 - An SSID, an interface name or a process name containing `&` or `<` is escaped

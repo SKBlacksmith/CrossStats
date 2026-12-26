@@ -73,6 +73,10 @@ def _maxed_readings(r: Readings, hw: HardwareInfo) -> Readings:
     PanelFormatter.canonical_width; see it for the why."""
     m = copy.deepcopy(r)
     m.cpu_usage = m.mem_usage = m.swap_usage = 100
+    m.cpu_core_max = 100
+    # Widest core index this machine can print ("cpu11" on 12 threads), not the
+    # live one: the id must not resize the view as the busy core moves around.
+    m.cpu_core_max_id = max(hw.cpu_count - 1, 0)
     m.cpu_temp = m.gpu_temp = 100
     m.gpu_usage = m.gpu_mem = m.gpu_dec = m.gpu_fan = 100
     m.gpu_intel_usage = m.gpu_intel_dec_usage = 100

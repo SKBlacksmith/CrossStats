@@ -119,6 +119,18 @@ def braille(hist_attr: str, prefix: str) -> CellFn:
 
 # ── frequency / turbo cell-factories (reused by several items) ────────────────
 
+def core_id() -> CellFn:
+    """Aux cell naming the busiest core ("cpu3"), placed BEFORE the percentage so
+    the value column stays flush with the section's other rows. None when the
+    per-core read didn't happen (item disabled, first paint) — the row then
+    shows just the number, or EMPTY_VALUE via value()."""
+    def cell(f, ident, r, key):
+        if r.cpu_core_max_id is None:
+            return None
+        return _aux_cell(f"cpu{r.cpu_core_max_id}", ident=ident, pad_right=1)
+    return cell
+
+
 def freq_value(attr: str) -> CellFn:
     """Frequency value via _fmt_freq (MHz/GHz), no threshold. Reused by
     cpu_freq (with turbo) and gpu_intel_freq. _fmt_freq already handles

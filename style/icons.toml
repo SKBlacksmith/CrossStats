@@ -5,6 +5,7 @@
 # Hot-reloaded like style-dark.css.
 
 cpu_usage            = ""
+cpu_core_max         = ""   # same chip glyph as cpu_usage: no distinct one in the font
 mem_usage            = ""
 swap_usage           = "󰯍"
 disk_usage           = "󰄫"

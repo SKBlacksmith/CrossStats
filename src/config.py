@@ -186,6 +186,9 @@ class ViewLayout:
 class ThresholdConfig:
     """3-band color thresholds: [mid, high]. Below 'mid' -> low color, between mid and high -> mid, from high -> high."""
     cpu_usage: list[int] = field(default_factory=lambda: [70, 90])
+    # Busiest single core: a machine-wide average hides one pinned thread, so
+    # this one is judged per core (100% of one core = red, not 8%).
+    cpu_core_max: list[int] = field(default_factory=lambda: [70, 90])
     # Sparks sit lower than their value twins on purpose: the block height already
     # carries the level, so the colour is free to mark activity below the point
     # where the number itself deserves attention.

@@ -319,6 +319,8 @@ class Readings:
     top_process_full: Optional[list[tuple[int, str, int, float]]] = None  # page: (pid, comm, cpu%, mem%)
     cpu_core_usage: Optional[list[int]] = None                    # cpu_cores page: current % per core
     cpu_core_history: Optional[list[list[int]]] = None            # cpu_cores page: braille history per core
+    cpu_core_max: Optional[int] = None          # busiest core's % — a pinned core is invisible in the average
+    cpu_core_max_id: Optional[int] = None       # which core that is (0-based, as /proc/stat numbers it)
 
     mem_usage: Optional[int] = None
     mem_used_gb: Optional[int] = None    # view mem_usage:value GB column
@@ -515,12 +517,14 @@ def collect(
             r.top_process = ([(comm, pct) for _pid, comm, pct, _mem in full[:TOP_PROCESS_COUNT]]
                              if full else None)
 
-    # Per-core CPU only when the cpu_cores deep-dive page is enabled (its history
-    # needs continuous sampling; gated so it costs nothing when the page is off).
-    if "cpu_cores" in cfg.pages.order and not skip_slow:
+    # Per-core CPU: read when the cpu_cores deep-dive page is enabled (its
+    # history needs continuous sampling) or when the peak-core item is shown —
+    # the average hides a single pinned core, the max does not.
+    if ("cpu_cores" in cfg.pages.order or "cpu_core_max" in caps) and not skip_slow:
         with timed_section(timings, "cpu_cores"):
             r.cpu_core_usage = _read_cpu_cores(state, cfg)
             r.cpu_core_history = state.cpu_core_history or None
+            r.cpu_core_max, r.cpu_core_max_id = _peak_core(r.cpu_core_usage)
 
     with timed_section(timings, "mem_usage"):
         r.mem_usage, r.mem_used_gb, r.mem_total_gb = _read_mem_usage(state, cfg)
@@ -1348,6 +1352,20 @@ def _read_cpu_cores(state: DaemonState, cfg: Config) -> Optional[list[int]]:
             if len(h) > max_len:
                 del h[:-max_len]
     return usage
+
+
+def _peak_core(usage: Optional[list[int]]) -> tuple[Optional[int], Optional[int]]:
+    """(busiest core's %, its 0-based index) out of the per-core list.
+
+    The widget's cpu_usage is a machine-wide average: on a 12-thread APU one
+    thread pinned at 100% reads as 8%, which is how a runaway single-threaded
+    job (snapper, a backup, an indexer) hides while the package cooks. This is
+    the htop per-core view reduced to the one number that matters.
+    (None, None) when the per-core read didn't happen."""
+    if not usage:
+        return None, None
+    peak = max(usage)
+    return peak, usage.index(peak)
 
 
 def _read_uptime() -> Optional[int]:

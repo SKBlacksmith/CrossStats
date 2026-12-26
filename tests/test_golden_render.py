@@ -44,6 +44,7 @@ def _full_hw() -> HardwareInfo:
 def _full_readings() -> Readings:
     return Readings(
         cpu_usage=73, cpu_temp=55, cpu_freq=3200.0, cpu_turbo=True,
+        cpu_core_max=100, cpu_core_max_id=3,
         cpu_history=[10, 20, 30, 40, 50, 60, 70, 80, 73, 65] * 2,
         mem_history=[15, 25, 35, 45, 55, 42, 38, 44, 50, 42] * 2,
         uptime=123456, load_avg=(1.2, 0.9, 0.7),

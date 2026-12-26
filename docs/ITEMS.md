@@ -34,6 +34,7 @@ both — `mem_usage:bar`, `mem_usage:spark`, … mirror `cpu_usage` exactly.
 | `cpu_usage:bar_spark` | yes | "Now" bar plus the history spark. | `CPU usage: ███░ ▂▃▅▇` |
 | `cpu_usage:bar_braille` | yes | "Now" bar plus the history braille. | `CPU usage: ███░ ⣤⣶⣷` |
 | `mem_usage` | yes | RAM utilization, %. Same seven variants as `cpu_usage`; the used/total GB ride in the middle like `disk_usage`. | `Mem usage: 6G / 15G  35%` |
+| `cpu_core_max` | yes | The busiest core — `cpu_usage` averages all threads, so one pinned core reads as ~8% on a 12-thread machine while the package heats up. The row names the core and is colored per core, not per average. | `Peak core: cpu3  100%` |
 | `swap_usage` | yes | Swap utilization, %. Shown only when swap exists. | `Swap usage:  12%` |
 | `cpu_temp` | yes | CPU package temperature. | `CPU temp:  43°C` |
 | `cpu_freq` | yes | CPU clock; the turbo state rides along in front. | `CPU freq: Turbo  3.2 GHz` |

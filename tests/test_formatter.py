@@ -179,6 +179,7 @@ def _guard_readings(hi: bool) -> Readings:
     DISK_TOTAL = 999
     return Readings(
         cpu_usage=100 if hi else 0, cpu_temp=100 if hi else 0,
+        cpu_core_max=100 if hi else 0, cpu_core_max_id=7,
         cpu_freq=9999.0 if hi else 400.0, cpu_turbo=True,
         uptime=(999 * 86400 + 23 * 3600 + 59 * 60) if hi else 1,
         load_avg=(8.0, 8.0, 8.0) if hi else (0.0, 0.0, 0.0),
