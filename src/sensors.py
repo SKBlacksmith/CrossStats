@@ -260,6 +260,11 @@ class DaemonState:
     cpu_core_history: list[list[int]] = field(default_factory=list)
     cpu_core_history_sample_ts: float = float("-inf")
 
+    # Peak-core history: the busiest core's % per sample, for the view braille of
+    # cpu_core_max (same sampling cadence and buffer sizing as cpu_history).
+    cpu_core_max_history: list[int] = field(default_factory=list)
+    cpu_core_max_history_sample_ts: float = float("-inf")
+
     # Per-process CPU diff (top_process), keyed by pid → utime+stime jiffies.
     # The panel (Top 1/2/3) samples on a 15s TTL; the view page samples every
     # poll off its OWN prev-state (page_proc_*) so the two cadences don't collide.
@@ -321,11 +326,14 @@ class Readings:
     cpu_core_history: Optional[list[list[int]]] = None            # cpu_cores page: braille history per core
     cpu_core_max: Optional[int] = None          # busiest core's % — a pinned core is invisible in the average
     cpu_core_max_id: Optional[int] = None       # which core that is (0-based, as /proc/stat numbers it)
+    cpu_core_max_history: list[int] = field(default_factory=list)   # view braille of the peak-core row
 
     mem_usage: Optional[int] = None
     mem_used_gb: Optional[int] = None    # view mem_usage:value GB column
     mem_total_gb: Optional[int] = None
     swap_usage: Optional[int] = None
+    swap_used_gb: Optional[float] = None   # view swap_usage:value GB column (zram counts here too)
+    swap_total_gb: Optional[float] = None
 
     net_up_bps: Optional[int] = None
     net_down_bps: Optional[int] = None
@@ -525,13 +533,15 @@ def collect(
             r.cpu_core_usage = _read_cpu_cores(state, cfg)
             r.cpu_core_history = state.cpu_core_history or None
             r.cpu_core_max, r.cpu_core_max_id = _peak_core(r.cpu_core_usage)
+            _sample_peak_core_history(state, cfg, r.cpu_core_max)
+            r.cpu_core_max_history = list(state.cpu_core_max_history)
 
     with timed_section(timings, "mem_usage"):
         r.mem_usage, r.mem_used_gb, r.mem_total_gb = _read_mem_usage(state, cfg)
     r.mem_history = list(state.mem_history)
     if "swap_usage" in caps:
         with timed_section(timings, "swap_usage"):
-            r.swap_usage = _read_swap_usage()
+            r.swap_usage, r.swap_used_gb, r.swap_total_gb = _read_swap_usage()
 
     if "net_speed" in caps:
         with timed_section(timings, "net_speed"):
@@ -1368,6 +1378,25 @@ def _peak_core(usage: Optional[list[int]]) -> tuple[Optional[int], Optional[int]
     return peak, usage.index(peak)
 
 
+def _sample_peak_core_history(state: DaemonState, cfg: Config, peak: Optional[int]) -> None:
+    """Append the peak-core value to its history buffer at display.history_interval.
+
+    Same cadence and sizing as cpu_history: the braille spark packs two samples
+    per character, and the graphs page keeps the longest window when enabled."""
+    now = time.monotonic()
+    if now - state.cpu_core_max_history_sample_ts < cfg.display.history_interval:
+        return
+    state.cpu_core_max_history_sample_ts = now
+    if peak is None:
+        return
+    max_len = max(cfg.spark.cpu_spark_length,
+                  cfg.braille.cpu_braille_length * BRAILLE_LENGTH_MULTIPLIER,
+                  cfg.pages.graph_history_length if "graphs" in cfg.pages.order else 0)
+    state.cpu_core_max_history.append(peak)
+    if len(state.cpu_core_max_history) > max_len:
+        state.cpu_core_max_history = state.cpu_core_max_history[-max_len:]
+
+
 def _read_uptime() -> Optional[int]:
     try:
         with Path("/proc/uptime").open() as f:
@@ -1618,11 +1647,13 @@ def _sample_net_history(state: DaemonState, cfg: Config, r: Readings) -> None:
     r.net_down_history = list(state.net_down_history)
 
 
-def _read_swap_usage() -> Optional[int]:
+def _read_swap_usage() -> tuple[Optional[int], Optional[int], Optional[int]]:
+    """(percent, used GB, total GB); (None, None, None) when there's no swap."""
     s = psutil.swap_memory()
     if s.total == 0:
-        return None
-    return int(s.percent)
+        return None, None, None
+    gib = 1024 ** 3
+    return int(s.percent), round(s.used / gib, 1), round(s.total / gib, 1)
 
 
 def _counter_rate(

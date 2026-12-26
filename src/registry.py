@@ -24,7 +24,7 @@ import traces
 from items import (  # the cell-factory library: the row building blocks
     row, per, label, value, spark, braille, freq_value, turbo_icon, turbo_value,
     fan_value, gpu_fan_value, hd_temp_value, disk_label, disk_value, disk_space,
-    mem_space, core_id, _thr, _TEMP, _NONE,
+    mem_space, swap_space, core_id, _thr, _TEMP, _NONE,
 )
 
 # form → `form-<...>` class token (the form part of the Ident). None = own
@@ -82,9 +82,15 @@ _RENDER[("mem_usage", Form.VALUE)] = row(
 
 _RENDER.update({
     # ── single-value metrics (_std family) ──
-    ("swap_usage", Form.VALUE): row(label(), value("swap_usage", "%", _thr("swap_usage"))),
+    # swap mirrors mem: used / total GB, then the percentage.
+    ("swap_usage", Form.VALUE): row(
+        label(), swap_space(_thr("swap_usage")), value("swap_usage", "%", _thr("swap_usage"))),
     ("cpu_temp", Form.VALUE): row(label(), value("cpu_temp", _TEMP, _thr("cpu_temp"))),
-    ("cpu_core_max", Form.VALUE): row(label(), core_id(), value("cpu_core_max", "%", _thr("cpu_core_max"))),
+    # Peak core: braille history of the busiest core (same strip as cpu_usage),
+    # the core's name, then the value flush right.
+    ("cpu_core_max", Form.VALUE): row(
+        label(), braille("cpu_core_max_history", "cpu"), core_id(),
+        value("cpu_core_max", "%", _thr("cpu_core_max"))),
     ("cpu_freq", Form.VALUE): row(label(), turbo_icon(), freq_value("cpu_freq")),  # intrinsic turbo
     ("cpu_turbo", Form.VALUE): row(label(), turbo_value()),
     ("gpu_nvidia_temp", Form.VALUE): row(label(), value("gpu_temp", _TEMP, _thr("gpu_nvidia_temp"))),

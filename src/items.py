@@ -120,14 +120,18 @@ def braille(hist_attr: str, prefix: str) -> CellFn:
 # ── frequency / turbo cell-factories (reused by several items) ────────────────
 
 def core_id() -> CellFn:
-    """Aux cell naming the busiest core ("cpu3"), placed BEFORE the percentage so
-    the value column stays flush with the section's other rows. None when the
+    """Aux cell naming the busiest core ("cpu3"), before the percentage so the
+    value column stays flush with the section's other rows. None when the
     per-core read didn't happen (item disabled, first paint) — the row then
-    shows just the number, or EMPTY_VALUE via value()."""
+    shows just the number, or EMPTY_VALUE via value().
+
+    The gap is pad_LEFT (like mem_space), not pad_right: a trailing nbsp inside
+    the aux span is dropped by the rich-text engine at the span boundary, which
+    left the row one column short and pulled the % off the right edge."""
     def cell(f, ident, r, key):
         if r.cpu_core_max_id is None:
             return None
-        return _aux_cell(f"cpu{r.cpu_core_max_id}", ident=ident, pad_right=1)
+        return _aux_cell(f"cpu{r.cpu_core_max_id}", ident=ident, pad_left=1)
     return cell
 
 
@@ -212,18 +216,29 @@ def disk_space(thr_fn: Callable[..., object]) -> CellFn:
     return cell
 
 
-def mem_space(thr_fn: Callable[..., object]) -> CellFn:
-    """GB used/total middle column for mem_usage:value, like disk_space. Single
-    reading, so no cross-instance width alignment: reuse _fmt_disk_space with
-    zero widths."""
-    def cell(f, ident, r, key):
-        if r.mem_used_gb is None or r.mem_total_gb is None:
-            return None
-        used_cls = (css_class_from_thresholds(r.mem_usage, thr_fn(f._cfg))
-                    if r.mem_usage is not None else None)
-        space = f._fmt_disk_space(r.mem_used_gb, r.mem_total_gb, used_cls)
-        return _aux_cell(space, ident=ident, pad_left=1)
-    return cell
+def _gb_space(used_attr: str, total_attr: str, usage_attr: str) -> Callable[[Callable[..., object]], CellFn]:
+    """Shared factory for the "used / total" middle column (mem, swap).
+
+    Single reading, so no cross-instance width alignment: reuse _fmt_disk_space
+    with zero widths. The used side carries the row's threshold colour, the
+    total stays plain."""
+    def factory(thr_fn: Callable[..., object]) -> CellFn:
+        def cell(f, ident, r, key):
+            used = getattr(r, used_attr)
+            total = getattr(r, total_attr)
+            if used is None or total is None:
+                return None
+            pct = getattr(r, usage_attr)
+            used_cls = (css_class_from_thresholds(pct, thr_fn(f._cfg))
+                        if pct is not None else None)
+            space = f._fmt_disk_space(used, total, used_cls)
+            return _aux_cell(space, ident=ident, pad_left=1)
+        return cell
+    return factory
+
+
+mem_space = _gb_space("mem_used_gb", "mem_total_gb", "mem_usage")
+swap_space = _gb_space("swap_used_gb", "swap_total_gb", "swap_usage")
 
 
 FAN_OFF = "off"  # fan stopped (0 rpm / 0%): more readable than a bare "0"

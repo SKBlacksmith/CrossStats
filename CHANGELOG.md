@@ -3,6 +3,22 @@
 Versions are `X.Y.Z`: a patch is a fix or cosmetic pass, a minor adds
 functionality, a major removes or renames something you already depend on.
 
+## 2.1.1
+
+- **Peak core row aligned, and it now carries the history strip.** The core id
+  used `pad_right`, and the rich-text engine drops a trailing `&nbsp;` at the end
+  of the aux span: the row rendered one column short and its percentage sat a
+  character left of the section's value column (measured on the desktop: 18 px
+  off). It is `pad_left` now, like `mem_space`, which also restores the missing
+  space after `Peak core:`.
+- **`Peak core` gets the braille history** (`cpu_core_max_history`, sampled at
+  `display.history_interval`, same buffer sizing as `cpu_history`) so the row
+  reads like `Cpu usage`: a strip that stays low and jumps when a core pins.
+  The canonical width reserves the full strip, so the widget does not grow while
+  the buffer fills.
+- **`swap_usage` shows used / total GB**, like `mem_usage` (`Swap usage: 1.2G / 8G
+  15%`); zram counts as swap. GB values print without a trailing `.0`.
+
 ## 2.1.0
 
 - **New item `cpu_core_max`** — the busiest core, next to the averaged `cpu_usage`.

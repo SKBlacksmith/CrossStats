@@ -77,6 +77,9 @@ def _maxed_readings(r: Readings, hw: HardwareInfo) -> Readings:
     # Widest core index this machine can print ("cpu11" on 12 threads), not the
     # live one: the id must not resize the view as the busy core moves around.
     m.cpu_core_max_id = max(hw.cpu_count - 1, 0)
+    # The peak-core braille strip is as wide as cpu_usage's once its buffer fills;
+    # reserve that length so the row doesn't grow while history accumulates.
+    m.cpu_core_max_history = [100] * max(len(m.cpu_core_max_history), len(m.cpu_history), 1)
     m.cpu_temp = m.gpu_temp = 100
     m.gpu_usage = m.gpu_mem = m.gpu_dec = m.gpu_fan = 100
     m.gpu_intel_usage = m.gpu_intel_dec_usage = 100
@@ -94,6 +97,8 @@ def _maxed_readings(r: Readings, hw: HardwareInfo) -> Readings:
     m.net_device = m.net_device or hw.net_device         # stable even if link momentarily down
     if m.mem_total_gb is not None:                       # RAM size is fixed; max only the used side
         m.mem_used_gb = m.mem_total_gb
+    if m.swap_total_gb is not None:                      # same for swap
+        m.swap_used_gb = m.swap_total_gb
     for du in m.disk_usage.values():
         if du is not None:
             du.percent = 100
@@ -615,7 +620,7 @@ class PanelFormatter:
         centerable as a unit (see disk_space + centermid in mono_render)."""
         if used_gb is None or total_gb is None:
             return ""
-        used_str, total_str = f"{used_gb}G", f"{total_gb}G"
+        used_str, total_str = f"{used_gb:g}G", f"{total_gb:g}G"
         used = f'<span class="{used_cls}">{used_str}</span>' if used_cls else used_str
         lead  = _nbsp(used_w - len(used_str))
         trail = _nbsp(total_w - len(total_str))

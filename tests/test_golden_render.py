@@ -45,6 +45,7 @@ def _full_readings() -> Readings:
     return Readings(
         cpu_usage=73, cpu_temp=55, cpu_freq=3200.0, cpu_turbo=True,
         cpu_core_max=100, cpu_core_max_id=3,
+        cpu_core_max_history=[10, 30, 60, 90, 100, 100, 80, 40] * 3,
         cpu_history=[10, 20, 30, 40, 50, 60, 70, 80, 73, 65] * 2,
         mem_history=[15, 25, 35, 45, 55, 42, 38, 44, 50, 42] * 2,
         uptime=123456, load_avg=(1.2, 0.9, 0.7),
@@ -54,7 +55,8 @@ def _full_readings() -> Readings:
             "vulkan": "1.4.363 / 1.4.354 (RADV)",
         },
         top_process=[("plasmashell", 12), ("firefox", 8)],
-        mem_usage=42, mem_used_gb=13, mem_total_gb=32, swap_usage=10,
+        mem_usage=42, mem_used_gb=13, mem_total_gb=32,
+        swap_usage=10, swap_used_gb=0.8, swap_total_gb=8,
         net_up_bps=500000, net_down_bps=2000000,
         net_device="wlan0", ip_address="192.168.1.5", wifi_ssid="MyWifi", wifi_signal=80,
         wifi_chains=[-57, -71], wifi_tx=WifiRate(1152.8, 5, 2), wifi_rx=WifiRate(1729.6, 8, 2),
