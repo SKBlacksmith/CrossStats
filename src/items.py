@@ -227,8 +227,12 @@ def disk_space(thr_fn: Callable[..., object]) -> CellFn:
                                   du.total_gb if du else None, used_cls,
                                   used_w, total_w)
         # Leading gap so the longest disk label doesn't touch the GB column
-        # (the label column reserves no trailing space of its own).
-        return _aux_cell(space, ident=ident, pad_left=1)
+        # (the label column reserves no trailing space of its own). Right-aligned
+        # like the CPU & MEM aux column: every disk's GB pair ends on one
+        # vertical instead of hugging its own label.
+        c = _aux_cell(space, ident=ident, pad_left=1)
+        c.align = "right"
+        return c
     return cell
 
 
