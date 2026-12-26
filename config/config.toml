@@ -63,7 +63,7 @@ items = ["disk_io", "net_speed", "net_device_ip", "wifi_ssid_signal"]
 
 [view.system]
 title = "SYSTEM"
-items = ["uptime", "load_avg", "system_info"]
+items = ["uptime", "system_info"]
 
 
 # ── Pages ─────────────────────────────────────────────────────────────────────
