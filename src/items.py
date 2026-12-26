@@ -119,19 +119,23 @@ def braille(hist_attr: str, prefix: str) -> CellFn:
 
 # ── frequency / turbo cell-factories (reused by several items) ────────────────
 
-def core_id() -> CellFn:
-    """Aux cell naming the busiest core ("cpu3"), before the percentage so the
-    value column stays flush with the section's other rows. None when the
-    per-core read didn't happen (item disabled, first paint) — the row then
-    shows just the number, or EMPTY_VALUE via value().
+def peak_core_aux(prefix: str = "cpu", hist_attr: str = "cpu_core_max_history") -> CellFn:
+    """Aux cell of the peak-core row: the cpu_usage braille strip with the busiest
+    core's name appended INSIDE the same span.
 
-    The gap is pad_LEFT (like mem_space), not pad_right: a trailing nbsp inside
-    the aux span is dropped by the rich-text engine at the span boundary, which
-    left the row one column short and pulled the % off the right edge."""
+    Two separate aux cells (strip + id) render one column short: the rich-text
+    engine eats the nbsp at the seam between two adjacent aux spans, so the row
+    lost a column and its % sat a character left of the value column (18 px on the
+    desktop, with and without a pad on the id cell). One cell, one seam. The id is
+    omitted until the per-core read happens (item disabled, first paint)."""
     def cell(f, ident, r, key):
-        if r.cpu_core_max_id is None:
-            return None
-        return _aux_cell(f"cpu{r.cpu_core_max_id}", ident=ident, pad_left=1)
+        html = traces.braille_html(f, getattr(r, hist_attr), prefix)
+        if r.cpu_core_max_id is not None:
+            html = f"{html} cpu{r.cpu_core_max_id}" if html else f"cpu{r.cpu_core_max_id}"
+        c = _aux_cell(html, ident=ident)
+        if c.text:
+            c.pad_left = 1
+        return c
     return cell
 
 
