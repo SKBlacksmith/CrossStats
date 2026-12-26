@@ -184,6 +184,7 @@ def turbo_icon() -> CellFn:
         c = _aux_cell(icon, cls=icon_cls, ident=ident)
         if c.text:
             c.pad_left = 1
+            c.align = "right"   # one vertical for the whole aux column
         return c
     return cell
 
@@ -247,7 +248,12 @@ def _gb_space(used_attr: str, total_attr: str, usage_attr: str) -> Callable[[Cal
             used_cls = (css_class_from_thresholds(pct, thr_fn(f._cfg))
                         if pct is not None else None)
             space = f._fmt_disk_space(used, total, used_cls)
-            return _aux_cell(space, ident=ident, pad_left=1)
+            # Right-aligned like the braille strips: the whole aux column then
+            # ends on one vertical, so the section reads as a single block
+            # instead of a ragged column of strips and GB pairs.
+            c = _aux_cell(space, ident=ident, pad_left=1)
+            c.align = "right"
+            return c
         return cell
     return factory
 

@@ -854,8 +854,12 @@ class PanelFormatter:
         cfg   = self._cfg
         thr   = cfg.thresholds
         label_cell = self._label_cell(Ident("load_avg", "value"))
+        # The empty aux cell is deliberate: rows group into blocks by cell shape,
+        # and a 2-cell row here would split CPU & MEM into two blocks with two
+        # independent aux columns — the strips would then sit on a different
+        # vertical than the GB pairs. Same shape, one shared column.
         if r.load_avg is None:
-            return [label_cell, _val_cell(EMPTY_VALUE, ident=Ident("load_avg", "value"))]
+            return [label_cell, _aux_cell(""), _val_cell(EMPTY_VALUE, ident=Ident("load_avg", "value"))]
         one, five, fifteen = r.load_avg
         cores = self._hw.cpu_count
 
@@ -868,7 +872,7 @@ class PanelFormatter:
             colored(five, thr.load_avg_5),
             colored(fifteen, thr.load_avg_15),
         ])
-        return [label_cell, _val_cell(joined, ident=Ident("load_avg", "value"))]
+        return [label_cell, _aux_cell(""), _val_cell(joined, ident=Ident("load_avg", "value"))]
 
     def _system_info(self, r: Readings) -> list[Row]:
         """OS/runtime version rows, in a stable order beneath uptime + load."""
