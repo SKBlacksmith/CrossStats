@@ -137,11 +137,14 @@ def peak_core_aux(prefix: str = "cpu", hist_attr: str = "cpu_core_max_history") 
     def cell(f, ident, r, key):
         html = traces.braille_html(f, getattr(r, hist_attr), prefix)
         if r.cpu_core_max_id is not None:
-            # The name goes BEFORE the strip: reading order "Peak core: cpu4 ⣀⣀".
-            # nbsp, not a plain space — a plain one at a text-node edge is dropped
-            # by the rich-text engine and costs the row an advance.
+            # The name goes BEFORE the strip: reading order "Peak core: cpu 4 ⣀⣀".
+            # The number is right-justified to two places ("cpu 4", "cpu10") so the
+            # strip doesn't jump a character left and right as the busy core
+            # crosses 9 -> 10. nbsp, not a plain space: a plain one at a text-node
+            # edge is dropped by the rich-text engine and costs the row an advance.
+            name = f"cpu{r.cpu_core_max_id:>2}".replace(" ", "&nbsp;")
             sep = "&nbsp;"
-            html = f"cpu{r.cpu_core_max_id}{sep}{html}" if html else f"cpu{r.cpu_core_max_id}"
+            html = f"{name}{sep}{html}" if html else name
         c = _aux_cell(html, ident=ident)
         if c.text:
             c.pad_left = 1

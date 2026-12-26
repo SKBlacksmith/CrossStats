@@ -31,6 +31,7 @@ from render_model import (
     Block,
     Cell,
     Row,
+    _cell_role,
     _separator_rule_html,
     cell_inner,
     visible_width as _visible_width,
@@ -202,8 +203,23 @@ def render_blocks_monospace(blocks: list[Block], min_width: int = 0) -> str:
     # width becomes the shared right edge all value cells align to.
     laid_out: list[tuple[Optional[str], list[_Plan]]] = []
     global_width = min_width  # floor: keep the surface from shrinking below this
+    # Right edge of the aux column, shared by every block. A block whose labels
+    # are shorter gets a wider aux column, so strips and GB pairs end on one
+    # vertical across sections — without widening the view, because the label
+    # column stays per block (only its width is added to the aux one).
+    aux_end = 0
+    block_widths: list[list[int]] = []
     for block in blocks:
-        widths = _col_widths(block)
+        bw = _col_widths(block)
+        block_widths.append(bw)
+        if len(bw) >= 2 and all(len(row) == 3 and _cell_role(row[1]) == "aux"
+                                for row in block.rows):
+            aux_end = max(aux_end, bw[0] + bw[1])
+    for block, block_widths in zip(blocks, block_widths):
+        widths = block_widths
+        if len(widths) >= 2 and all(len(row) == 3 and _cell_role(row[1]) == "aux"
+                                    for row in block.rows):
+            widths = [widths[0], max(widths[1], aux_end - widths[0]), widths[2]]
         # Block-wide width of the right-aligned value column: centermid rows
         # center against it so values of different widths keep the slashes aligned.
         val_col_width = max((_cell_width(row[-1]) for row in block.rows

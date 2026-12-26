@@ -49,10 +49,19 @@ def test_peak_core_without_a_read_is_none(usage):
 
 # ── the row ───────────────────────────────────────────────────────────────────
 
+def _visible_row(out: str) -> str:
+    """Visible text of the cpu_core_max row (label text is empty here: these tests
+    build a bare Config, so labels come from the shipped lang file only)."""
+    import html as H, re
+    body = re.search(r'<div>(?:(?!</div>).)*item-cpu_core_max(?:(?!</div>).)*</div>', out, re.S)
+    assert body, "no cpu_core_max row in the render"
+    return H.unescape(re.sub(r"<[^>]*>", "", body.group(0))).replace("\xa0", " ")
+
+
 def test_row_names_the_core_and_colors_the_number():
     fmt = _fmt("cpu_core_max")
     out = fmt.format_view(Readings(cpu_core_max=100, cpu_core_max_id=3), css="")
-    assert "cpu3" in out
+    assert "cpu 3" in _visible_row(out)        # two places: the strip must not jump
     assert "100%" in out
     assert "crit" in out                       # [70, 90] → 100% is the high band
 
@@ -61,13 +70,13 @@ def test_row_without_per_core_data_shows_the_empty_value():
     fmt = _fmt("cpu_core_max")
     out = fmt.format_view(Readings(cpu_core_max=None), css="")
     assert "--" in out
-    assert ">cpu" not in out                   # no invented core name
+    assert "cpu " not in _visible_row(out)     # no invented core name
 
 
 def test_idle_peak_is_not_colored_as_a_problem():
     fmt = _fmt("cpu_core_max")
     out = fmt.format_view(Readings(cpu_core_max=4, cpu_core_max_id=7), css="")
-    assert "cpu7" in out and "4%" in out
+    assert "cpu 7" in _visible_row(out) and "4%" in out
     assert "crit" not in out and "warn" not in out
 
 
@@ -77,3 +86,15 @@ def test_label_is_the_shipped_english_word():
     import config as _config
     labels = _config.load_config().labels
     assert labels.get("cpu_core_max") == "Peak core"
+
+
+def test_core_name_keeps_one_width_from_9_to_10():
+    """Single-digit cores are padded to two places: "cpu 9" and "cpu10" are the
+    same width, so the strip does not shift a character as the busy core crosses
+    the 9 -> 10 boundary (it would jump on every 10th core otherwise)."""
+    fmt = _fmt("cpu_core_max")
+    nine = fmt.format_view(Readings(cpu_core_max=50, cpu_core_max_id=9), css="")
+    ten = fmt.format_view(Readings(cpu_core_max=50, cpu_core_max_id=10), css="")
+    assert "cpu 9" in _visible_row(nine)
+    assert "cpu10" in _visible_row(ten)
+    assert len(_visible_row(nine)) == len(_visible_row(ten))
