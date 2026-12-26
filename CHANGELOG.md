@@ -3,6 +3,16 @@
 Versions are `X.Y.Z`: a patch is a fix or cosmetic pass, a minor adds
 functionality, a major removes or renames something you already depend on.
 
+## 2.1.2
+
+- **`Peak core` reads "cpu4 ⣀⣀" — the core's name before its strip**, not after:
+  the id first is the order the eye expects, and the strip stays the row's
+  rightmost content.
+- **Both strips line up.** `braille()` and `peak_core_aux()` right-align their
+  cell, so the strip ends at the shared aux column's right edge in every row: the
+  `Cpu usage` strip and the `Peak core` strip start and end at the same x, with
+  the core's name occupying the padding to their left.
+
 ## 2.1.1
 
 - **Peak core row aligned, and it now carries the history strip.** The core id

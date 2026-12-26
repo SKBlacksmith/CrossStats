@@ -107,12 +107,18 @@ def spark(hist_attr: str, hist_name: str) -> CellFn:
 
 def braille(hist_attr: str, prefix: str) -> CellFn:
     """Braille cell (aux role) for the combos, twin of spark(): same spacing,
-    but braille rendering (2 samples/char, grad-<prefix> gradient)."""
+    but braille rendering (2 samples/char, grad-<prefix> gradient).
+
+    Right-aligned: the strip is the shared column's rightmost content, so a row
+    that prefixes it (peak_core_aux names the core before it) cannot push the
+    strips out of line — they end at the same x and, being the same width, start
+    at the same x too."""
     def cell(f, ident, r, key):
         html = traces.braille_html(f, getattr(r, hist_attr), prefix)
         c = _aux_cell(html, ident=ident)
         if c.text:
             c.pad_left = 1
+            c.align = "right"
         return c
     return cell
 
@@ -131,14 +137,15 @@ def peak_core_aux(prefix: str = "cpu", hist_attr: str = "cpu_core_max_history") 
     def cell(f, ident, r, key):
         html = traces.braille_html(f, getattr(r, hist_attr), prefix)
         if r.cpu_core_max_id is not None:
-            # nbsp, not a plain space: right after a closing span the rich-text
-            # engine treats it as leading whitespace and collapses it, costing the
-            # row one advance (the % then sits a character left of the column).
+            # The name goes BEFORE the strip: reading order "Peak core: cpu4 ⣀⣀".
+            # nbsp, not a plain space — a plain one at a text-node edge is dropped
+            # by the rich-text engine and costs the row an advance.
             sep = "&nbsp;"
-            html = f"{html}{sep}cpu{r.cpu_core_max_id}" if html else f"cpu{r.cpu_core_max_id}"
+            html = f"cpu{r.cpu_core_max_id}{sep}{html}" if html else f"cpu{r.cpu_core_max_id}"
         c = _aux_cell(html, ident=ident)
         if c.text:
             c.pad_left = 1
+            c.align = "right"   # same reason as braille(): keep the strips in line
         return c
     return cell
 
